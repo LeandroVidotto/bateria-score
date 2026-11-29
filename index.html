@@ -620,8 +620,10 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="group st-sum"><div id="stSummary"></div><div class="st-bar"><span id="stBarFill"></span></div><div class="st-goal" id="stGoalTxt"></div></div>
       <div class="group st-next" id="stNext"></div>
       <div class="group" id="stList"></div>
+      <div class="group"><div class="field"><label for="stWithScore">Incluir a partitura da lição no PDF<small>O plano vem primeiro, seguido das páginas da partitura</small></label><input type="checkbox" id="stWithScore" checked></div></div>
       <p class="pdfstate" id="stState" role="status"></p>
       <div class="st-actions wrap">
+        <button class="btn primary" id="stPrint">Imprimir plano (PDF)</button>
         <button class="btn" id="stCal">Adicionar ao Calendário</button>
         <button class="btn" id="stEdit">Editar cronograma</button>
         <button class="btn danger-txt" id="stDelete">Apagar cronograma</button>
@@ -3308,6 +3310,13 @@ $('#savePdf').onclick = async () => {
   } catch (e) { setSt('Não foi possível gerar o PDF.', true); }
 };
 
+async function deliverPlanPdf(pages, P, name, title) {
+  const blob = buildPdf(pages, P, title);
+  const r = await shareFile(new File([blob], name, { type: 'application/pdf' }));
+  if (r === 'shared') return { msg: 'Pronto.' };
+  if (r === 'cancelled') return { msg: 'Você cancelou.' };
+  return { msg: 'PDF aberto. Use o botão Compartilhar do iPhone para imprimir ou salvar.' };
+}
 async function deliverIcs(file, text) {
   // No iPhone, abrir o .ics mostra a tela “Adicionar ao Calendário”
   try {
@@ -3519,6 +3528,111 @@ $('#practiceDone').onclick = () => {
   endPractice(); flash(`Sessão ${P.k + 1} feita a ${P.bpm} bpm`);
 };
 $('#practiceExit').onclick = () => { stopPlayback(); endPractice(); };
+
+
+/* Impressão do plano de estudo (PDF) */
+function renderPlanPages(score, scale) {
+  const p = score.plan, P = paperSize(score.paper), M = 40, W = P.w - 2 * M;
+  const ACC = '#1d4ccc', INK = '#1b1f27', MUTED = '#5d6470', LINE = '#c9ced6';
+  const cols = [['', 20], ['Nº', 24], ['Data', 62], ['bpm', 40], ['min', 30], ['Foco da sessão', 0], ['Andamento alcançado / anotações', 150]];
+  cols[5][1] = W - cols.reduce((a, c) => a + c[1], 0);
+  const pages = [];
+  let c, g, y;
+  const font = (w, sz, fam) => `${w} ${sz}px ${fam || 'Barlow, Helvetica, Arial, sans-serif'}`;
+  const wrap = (txt, maxW, f, maxLines) => {
+    g.font = f; const words = String(txt).split(/\s+/), out = []; let cur = '';
+    words.forEach(w => { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t; });
+    if (cur) out.push(cur);
+    if (out.length > maxLines) { out.length = maxLines; out[maxLines - 1] = out[maxLines - 1].replace(/\s*\S*$/, '') + '…'; }
+    return out;
+  };
+  const text = (t, x, yy, f, col, align) => { g.font = f; g.fillStyle = col || INK; g.textAlign = align || 'left'; g.textBaseline = 'alphabetic'; g.fillText(t, x, yy); };
+  const newPage = first => {
+    c = document.createElement('canvas'); c.width = Math.round(P.w * scale); c.height = Math.round(P.h * scale);
+    g = c.getContext('2d'); g.scale(scale, scale); g.fillStyle = '#fff'; g.fillRect(0, 0, P.w, P.h);
+    pages.push(c); y = M;
+    if (first) {
+      text('PLANO DE ESTUDO', M, y + 9, font(700, 9), ACC); y += 16;
+      const tl = wrap(score.title || 'Lição', W, font('bold', 22, 'Georgia, "Times New Roman", serif'), 2);
+      tl.forEach(l => { y += 24; text(l, M, y, font('bold', 22, 'Georgia, "Times New Roman", serif')); });
+      if (score.subtitle) { y += 16; text(score.subtitle, M, y, font('italic', 11.5, 'Georgia, "Times New Roman", serif'), MUTED); }
+      const n = p.sessions.length, done = p.sessions.filter(s => s.done).length;
+      const days = p.cfg.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAYS_PT[d]).join(', ');
+      const info = [
+        ['Período', `${dayLabel(p.sessions[0].date)} a ${dayLabel(p.sessions[n - 1].date)} · ${n} sessões`],
+        ['Dias', `${days}${p.cfg.time ? ' · às ' + p.cfg.time : ''}`],
+        ['Andamento', `de ${p.cfg.bpmFrom} a ${p.cfg.bpmTo} bpm, subindo ${p.cfg.step} bpm por vez`],
+        ['Cada sessão', `${p.cfg.minutes} min — ${sessionParts(p.cfg.minutes)}`]
+      ];
+      if (p.cfg.goal) info.push(['Objetivo', p.cfg.goal]);
+      if (done) info.push(['Progresso', `${done} de ${n} sessões feitas`]);
+      y += 18;
+      g.fillStyle = '#f3f5f9'; const boxTop = y - 4;
+      const lines = info.map(([k, v]) => [k, wrap(v, W - 96, font(500, 10.5), 2)]);
+      const boxH = lines.reduce((a, l) => a + 14 * l[1].length + 3, 0) + 12;
+      g.fillRect(M, boxTop, W, boxH);
+      y = boxTop + 16;
+      lines.forEach(([k, ls]) => { text(k, M + 10, y, font(700, 10), MUTED); ls.forEach((l, i) => text(l, M + 86, y + 14 * i, font(500, 10.5))); y += 14 * ls.length + 3; });
+      y = boxTop + boxH + 14;
+      const tips = 'Como usar: marque o quadrado ao terminar cada sessão e anote o andamento que conseguiu tocar sem erro. Só suba o andamento quando a lição sair limpa três vezes seguidas.';
+      wrap(tips, W, font('italic', 9.5), 3).forEach(l => { text(l, M, y, font('italic', 9.5), MUTED); y += 12; });
+      y += 8;
+    } else {
+      text((score.title || 'Lição') + ' — plano de estudo (continuação)', M, y + 10, font(600, 10), MUTED); y += 24;
+    }
+    // cabeçalho da tabela
+    g.fillStyle = INK; g.fillRect(M, y, W, 18);
+    let x = M; cols.forEach(([h, w]) => { text(h, x + 5, y + 12.5, font(700, 8.5), '#fff'); x += w; });
+    y += 18;
+  };
+  const ROW = 34, bottom = P.h - M - 16;
+  newPage(true);
+  const start = parseDay(p.cfg.start); let wk = -1;
+  p.sessions.forEach((s, i) => {
+    const w = Math.floor((parseDay(s.date) - start) / (7 * 864e5));
+    const needWeek = w !== wk;
+    if (y + ROW + (needWeek ? 16 : 0) > bottom) newPage(false);
+    if (needWeek) { wk = w; g.fillStyle = '#e8ecf5'; g.fillRect(M, y, W, 16); text(`SEMANA ${w + 1}`, M + 6, y + 11.5, font(700, 8.5), ACC); y += 16; }
+    let x = M;
+    // quadrado de feito
+    g.strokeStyle = INK; g.lineWidth = 1; g.strokeRect(x + 4, y + 10, 12, 12);
+    if (s.done) { g.beginPath(); g.moveTo(x + 6.5, y + 16); g.lineTo(x + 9.5, y + 19.5); g.lineTo(x + 14.5, y + 12); g.lineWidth = 1.8; g.stroke(); }
+    x += cols[0][1];
+    text(String(i + 1), x + 5, y + 20, font(600, 10)); x += cols[1][1];
+    text(dayLabel(s.date), x + 5, y + 20, font(600, 10)); x += cols[2][1];
+    text(String(s.bpm), x + 5, y + 20, font(700, 11)); x += cols[3][1];
+    text(String(s.minutes), x + 5, y + 20, font(500, 10)); x += cols[4][1];
+    const fl = wrap(s.focus, cols[5][1] - 10, font(500, 8.8), 3);
+    const fy = y + 17 - (fl.length - 1) * 5.5;
+    fl.forEach((l, k) => text(l, x + 5, fy + k * 11, font(500, 8.8))); x += cols[5][1];
+    if (s.bpmDone || s.note) {
+      const t = (s.bpmDone ? s.bpmDone + ' bpm' : '') + (s.bpmDone && s.note ? ' · ' : '') + (s.note || '');
+      wrap(t, cols[6][1] - 10, font('italic', 8.8), 2).forEach((l, k) => text(l, x + 5, y + 14 + k * 11, font('italic', 8.8), MUTED));
+    } else {
+      g.strokeStyle = LINE; g.lineWidth = 0.7; g.beginPath(); g.moveTo(x + 6, y + 25); g.lineTo(x + cols[6][1] - 6, y + 25); g.stroke();
+      text('bpm', x + 40, y + 22.5, font(500, 7.5), LINE);
+    }
+    y += ROW;
+    g.strokeStyle = LINE; g.lineWidth = 0.6; g.beginPath(); g.moveTo(M, y); g.lineTo(M + W, y); g.stroke();
+  });
+  pages.forEach((cv, i) => {
+    const gg = cv.getContext('2d'); gg.font = font(500, 8); gg.fillStyle = MUTED; gg.textAlign = 'center';
+    gg.fillText(`Bateria Score · plano de estudo · página ${i + 1} de ${pages.length}`, P.w / 2, P.h - M + 18);
+  });
+  return pages;
+}
+$('#stPrint').onclick = async () => {
+  const st = $('#stState'); st.className = 'pdfstate'; st.textContent = 'Gerando PDF…';
+  await new Promise(r => setTimeout(r, 30));
+  try {
+    const sc = S.score;
+    let pages = renderPlanPages(sc, 3);
+    if ($('#stWithScore').checked) pages = pages.concat(renderPages(sc, 3));
+    const name = (sc.title || 'Lição').replace(/[\/\\?%*|"<>:]/g, '-').trim() + ' - plano de estudo.pdf';
+    const r = await deliverPlanPdf(pages, paperSize(sc.paper), name, sc.title + ' — plano de estudo');
+    st.textContent = r.msg; st.className = 'pdfstate' + (r.err ? ' err' : '');
+  } catch (e) { st.textContent = 'Não foi possível gerar o PDF do plano.'; st.className = 'pdfstate err'; }
+};
 
 /* Calendário (.ics) com lembrete 10 minutos antes */
 function buildIcs(score) {
