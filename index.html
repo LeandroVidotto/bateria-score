@@ -84,6 +84,56 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 #desk > .gut { padding-block: 12px 28px; }
 .notes { display: grid; gap: 8px; margin-bottom: 12px; }
 .note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; font-size: 13.5px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+
+/* cronograma de estudo */
+#studyBtn { position: relative; }
+#studyBtn.due::after { content: ''; position: absolute; top: 7px; right: 7px; width: 9px; height: 9px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 2px var(--bg); }
+.st-lesson { margin: 2px 4px 12px; font-weight: 700; font-size: 17px; }
+.st-days { flex-wrap: wrap; }
+.daychips { display: flex; gap: 5px; flex-wrap: wrap; flex: 1 1 100%; }
+.daychips button { flex: 1 0 38px; height: 38px; border: 0; border-radius: 10px; background: var(--chip); font-weight: 700; font-size: 13px; color: inherit; }
+.daychips button.on { background: var(--accent); color: var(--accent-fg); }
+.field input[type=date], .field input[type=time] { flex: 1.4; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--bg); color: inherit; font: inherit; }
+#stGoal { flex: 1; }
+.st-actions { display: flex; gap: 8px; margin: 12px 0; }
+.st-actions .btn { flex: 1 1 auto; }
+.st-actions.wrap { flex-wrap: wrap; }
+.btn.danger-txt { color: var(--danger); }
+.st-sum { padding: 14px; }
+#stSummary { font-weight: 700; }
+#stSummary small { display: block; font-weight: 500; color: var(--muted); margin-top: 2px; }
+.st-bar { height: 10px; border-radius: 6px; background: var(--chip); margin: 10px 0 4px; overflow: hidden; }
+.st-bar span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 6px; transition: width .3s; }
+.st-goal { font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+.st-next { padding: 14px; }
+.st-next .when { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--accent); }
+.st-next .big { font-size: 26px; font-weight: 800; margin: 4px 0 2px; }
+.st-next .big small { font-size: 15px; font-weight: 600; color: var(--muted); }
+.st-next .focus { font-size: 14.5px; margin: 6px 0; }
+.st-next .parts { font-size: 12.5px; color: var(--muted); }
+.st-next .acts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.st-next .acts .btn { flex: 1 1 140px; }
+.st-week { padding: 8px 14px 4px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border-top: 1px solid var(--line); }
+.st-week:first-child { border-top: 0; }
+.sess { display: flex; gap: 10px; align-items: flex-start; padding: 9px 14px; }
+.sess .ck { flex: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); background: transparent; display: grid; place-items: center; padding: 0; color: transparent; }
+.sess.done .ck { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.sess .ck svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 3; fill: none; }
+.sess .info { flex: 1; min-width: 0; border: 0; background: transparent; padding: 0; text-align: left; color: inherit; }
+.sess .info b { font-size: 14.5px; }
+.sess .info span { display: block; font-size: 12.5px; color: var(--muted); }
+.sess.today .info b::after { content: ' · hoje'; color: var(--accent); }
+.sess.late:not(.done) .info b { color: var(--danger); }
+.sess.done .info b { text-decoration: line-through; text-decoration-color: var(--muted); }
+.sess-detail { padding: 0 14px 12px 50px; display: grid; gap: 8px; }
+.sess-detail label { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.sess-detail input { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; background: var(--bg); color: inherit; font: inherit; }
+.sess-detail input[type=number] { max-width: 90px; }
+#practiceNote { color: var(--fg, inherit); }
+#practiceNote b { font-variant-numeric: tabular-nums; }
+#practiceNote .grow { flex: 1; min-width: 0; }
+#practiceNote button + button { margin-left: 0; }
+
 .note button { margin-left: auto; flex: none; border: 0; border-radius: 8px; background: var(--chip); padding: 6px 10px; font-weight: 600; }
 #paper { background: var(--paper); color: #111; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 6px 22px rgba(20,30,60,.10); max-width: 1000px; margin: 0 auto; overflow: hidden; }
 #paperHead { text-align: center; padding: 16px 14px 2px; cursor: pointer; }
@@ -299,6 +349,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <button class="play" id="playBtn" aria-label="Tocar"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4.5v15l13-7.5z"/></svg></button>
       <button class="icon" id="undoBtn" aria-label="Desfazer"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
       <button class="icon" id="redoBtn" aria-label="Refazer"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      <button class="icon" id="studyBtn" aria-label="Cronograma de estudo"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14l2.2 2.2L16 12.5"/></svg></button>
       <button class="pdf" id="printBtn" aria-label="Exportar PDF ou MP3"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Exportar</span></button>
     </div>
   </header>
@@ -309,6 +360,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="notes">
       <div class="note" id="installNote" hidden><span>Para instalar: toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span><button id="installClose">Ok</button></div>
       <div class="note" id="exampleNote" hidden><span>Este é um exercício de exemplo. Edite à vontade: ele é salvo como uma partitura sua.</span><button id="newFromNote">Começar do zero</button></div>
+      <div class="note" id="practiceNote" hidden><span class="grow" id="practiceTxt"></span><button id="practiceSlower" aria-label="Mais devagar">−4</button><button id="practiceFaster" aria-label="Mais rápido">+4</button><button id="practiceDone">Feita</button><button id="practiceExit">Sair</button></div>
       <div class="note" id="importNote" hidden><span id="importNoteTxt"></span><button id="importNoteOk">OK</button></div>
       </div>
       <div id="paper">
@@ -406,6 +458,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 <div class="sheet" id="libSheet" hidden>
   <div class="sheet-bar"><div class="gut"><h2>Minhas partituras</h2><button class="btn" id="importBtn">Importar</button><button class="btn primary" id="newScoreBtn">+ Nova</button><button class="icon" data-close aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div>
   <div class="gut"><div class="sheet-body">
+    <div class="group" id="libToday" hidden></div>
     <div class="group" id="libList"></div>
     <div class="group"><h3>Importar</h3><div class="lib-item"><button class="open" id="libImport"><b>Importar um ritmo</b><span>De uma foto, print, arquivo MusicXML ou MIDI</span></button></div></div>
     <div class="group"><h3>Modelo</h3><div class="lib-item"><button class="open" id="openExample"><b>Exercício de demonstração</b><span>Abre uma cópia nova do exemplo com todos os recursos</span></button></div><div class="lib-item"><button class="open" id="openBigBand"><b>Parte de bateria de big band</b><span>Modelo com clave de fá, marcar tempo, figuras do naipe, fills, casas, D.S. e Coda</span></button></div></div>
@@ -535,6 +588,46 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       </div>
     </div>
     <button class="btn danger-btn" id="tRemove">Remover este texto</button>
+  </div></div>
+</div>
+
+<!-- Cronograma de estudo -->
+<div class="sheet" id="studySheet" hidden>
+  <div class="sheet-bar"><div class="gut"><button class="icon" data-close aria-label="Fechar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 style="text-align:center">Cronograma de estudo</h2><span style="width:44px"></span></div></div>
+  <div class="gut"><div class="sheet-body">
+    <p class="st-lesson" id="stLesson"></p>
+    <div id="stForm" hidden>
+      <div class="group"><h3>Quando estudar</h3>
+        <div class="field"><label for="stStart">Começar em</label><input type="date" id="stStart"></div>
+        <div class="field"><label for="stWeeks">Duração</label><select id="stWeeks"><option value="1">1 semana</option><option value="2">2 semanas</option><option value="3">3 semanas</option><option value="4">4 semanas</option><option value="6">6 semanas</option><option value="8">8 semanas</option><option value="10">10 semanas</option><option value="12">12 semanas</option></select></div>
+        <div class="field st-days"><label>Dias da semana</label><div class="daychips" id="stDays"></div></div>
+        <div class="field"><label for="stMin">Minutos por sessão</label><select id="stMin"><option>10</option><option>15</option><option>20</option><option>30</option><option>45</option><option>60</option><option>90</option></select></div>
+        <div class="field"><label for="stTime">Horário do lembrete<small>Usado ao adicionar ao Calendário</small></label><input type="time" id="stTime" value="19:00"></div>
+      </div>
+      <div class="group"><h3>Andamento</h3>
+        <div class="field"><label for="stFrom">Começar com (bpm)</label><input type="number" id="stFrom" min="30" max="300" inputmode="numeric"></div>
+        <div class="field"><label for="stTo">Chegar a (bpm)<small>Meta de andamento da lição</small></label><input type="number" id="stTo" min="30" max="300" inputmode="numeric"></div>
+        <div class="field"><label for="stStep">Subir de quanto em quanto</label><select id="stStep"><option value="1">1 bpm</option><option value="2" selected>2 bpm</option><option value="4">4 bpm</option><option value="5">5 bpm</option><option value="10">10 bpm</option></select></div>
+      </div>
+      <div class="group"><h3>Objetivo</h3>
+        <div class="field"><input type="text" id="stGoal" maxlength="140" placeholder="Ex.: tocar a lição inteira a 120 bpm sem parar"></div>
+      </div>
+      <p class="pdfstate" id="stFormState" role="status"></p>
+      <div class="st-actions"><button class="btn" id="stCancel">Cancelar</button><button class="btn primary" id="stCreate">Criar cronograma</button></div>
+      <p class="hint">O app distribui as sessões nos dias escolhidos e sobe o andamento aos poucos até a meta, deixando as últimas sessões no andamento final. Cada sessão tem um foco: leitura, andamento, dinâmica e revisão.</p>
+    </div>
+    <div id="stPlan" hidden>
+      <div class="group st-sum"><div id="stSummary"></div><div class="st-bar"><span id="stBarFill"></span></div><div class="st-goal" id="stGoalTxt"></div></div>
+      <div class="group st-next" id="stNext"></div>
+      <div class="group" id="stList"></div>
+      <p class="pdfstate" id="stState" role="status"></p>
+      <div class="st-actions wrap">
+        <button class="btn" id="stCal">Adicionar ao Calendário</button>
+        <button class="btn" id="stEdit">Editar cronograma</button>
+        <button class="btn danger-txt" id="stDelete">Apagar cronograma</button>
+      </div>
+      <p class="hint">“Praticar agora” toca a lição em repetição, com metrônomo, no andamento da sessão, e marca o tempo de estudo. Toque numa sessão da lista para anotar o andamento alcançado e observações.</p>
+    </div>
   </div></div>
 </div>
 
@@ -1928,8 +2021,8 @@ async function startPlayback() {
   const ac = audio();
   if (!ac) { msg('Este navegador não toca som.'); return; }
   const from = S.selection ? S.selection.m : 0;
-  const pb = S.score.playback || {};
-  const tl = buildTimelineAll(S.score, { from, metro: pb.metro, countIn: pb.countIn, reps: 1 });
+  const pb = S.practice ? { ...(S.score.playback || {}), metro: true, loop: true } : (S.score.playback || {});
+  const tl = buildTimelineAll(S.score, { from, metro: pb.metro, countIn: pb.countIn, reps: 1, bpm: S.practice ? S.practice.bpm : undefined });
   if (!tl.items.length) return;
   Player.playing = true; Player.tl = tl; Player.last = '';
   $('#playBtn').classList.add('on'); $('#playBtn').setAttribute('aria-label', 'Parar');
@@ -1959,7 +2052,7 @@ function tick() {
   if (!Player.playing) return;
   const ac = Player.ctx, now = ac.currentTime - Player.t0, tl = Player.tl;
   if (now >= tl.total) {
-    if (S.score.playback && S.score.playback.loop) {
+    if (S.practice || (S.score.playback && S.score.playback.loop)) {
       const off = tl.start;
       const loopTl = { whole: tl.whole, start: 0, items: tl.items.map(it => ({ ...it, t: it.t - off })), clicks: tl.clicks.filter(c => !c.count).map(c => ({ ...c, t: c.t - off })), total: tl.total - off };
       const t0 = Player.t0 + tl.total;
@@ -2730,7 +2823,7 @@ function renderScore() {
     drawRow(ctx, sc, s, 0, { editor: true, selection: S.selection, cursor: S.cursor, isFirst: i === 0, playing: S.playRef, eraser: S.eraser ? S.eraseWhat : false });
   });
 }
-function render() { renderScore(); renderPalette(); renderRef(); }
+function render() { renderScore(); renderPalette(); renderRef(); updateStudyBadge(); }
 function revealCursor() {
   const m = S.selection ? S.selection.m : S.cursor.m;
   const sys = systemsCache.findIndex(s => s.measures.some(lm => lm.index === m));
@@ -2934,12 +3027,23 @@ function renderLibrary() {
     const del = pendingDelete === s.id
       ? `<button class="mini danger" data-act="confirm" data-id="${s.id}">Excluir?</button><button class="mini" data-act="cancel">Não</button>`
       : `<button class="mini" data-act="dup" data-id="${s.id}">Duplicar</button><button class="mini danger" data-act="del" data-id="${s.id}" aria-label="Excluir">Excluir</button>`;
-    return `<div class="lib-item${s.id === S.score.id ? ' current' : ''}"><button class="open" data-act="open" data-id="${s.id}"><b></b><span>${s.measures.length} compassos · ${d}</span></button>${del}</div>`;
+    const pl = s.plan && s.plan.sessions ? ` · estudo ${s.plan.sessions.filter(x => x.done).length}/${s.plan.sessions.length}` : '';
+    return `<div class="lib-item${s.id === S.score.id ? ' current' : ''}"><button class="open" data-act="open" data-id="${s.id}"><b></b><span>${s.measures.length} compassos · ${d}${pl}</span></button>${del}</div>`;
   }).join('');
   list.querySelectorAll('.lib-item').forEach((el, k) => { el.querySelector('b').textContent = items[k].title; });
+  const due = S.ready ? items.filter(dueToday) : [], lt = $('#libToday');
+  lt.hidden = !due.length;
+  lt.innerHTML = due.length ? '<h3>Estudo de hoje</h3>' + due.map(s => { const p = s.plan, k = nextSession(p), x = p.sessions[k];
+    return `<div class="lib-item"><button class="open" data-study="${s.id}"><b></b><span>${whenLabel(x.date)} · ${x.bpm} bpm · ${x.minutes} min</span></button><button class="mini" data-study="${s.id}">Abrir</button></div>`; }).join('') : '';
+  lt.querySelectorAll('.lib-item').forEach((el, k) => { el.querySelector('b').textContent = due[k].title; });
   const hints = { local: 'Suas partituras ficam salvas neste aparelho. Exporte uma cópia de segurança de vez em quando: se o app for apagado do iPhone, elas vão junto.', memory: 'O navegador está bloqueando o armazenamento (modo privado?). As partituras não serão guardadas ao fechar.' };
   $('#storeHint').textContent = S.ready ? hints[Store.mode] : '';
 }
+$('#libToday').addEventListener('click', e => {
+  const b = e.target.closest('button[data-study]'); if (!b) return;
+  const sc = library.find(s => s.id === b.dataset.study); if (!sc) return;
+  $('#libSheet').hidden = true; loadScore(sc); openStudy();
+});
 $('#libList').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
@@ -2959,6 +3063,7 @@ $('#libList').addEventListener('click', e => {
 function loadScore(score, example = false) {
   stopPlayback();
   if (S.eraser) setEraser(false);
+  if (S.practice && S.practice.scoreId !== score.id) endPractice();
   S.score = normalize(score); S.isExample = example; $('#importNote').hidden = true; S.selection = null; S.undo = []; S.redo = []; S.lastInserted = null; S.message = '';
   S.cursor = { m: 0, i: visibleEvents(score.measures[0]).length };
   render();
@@ -3203,12 +3308,243 @@ $('#savePdf').onclick = async () => {
   } catch (e) { setSt('Não foi possível gerar o PDF.', true); }
 };
 
+async function deliverIcs(file, text) {
+  // No iPhone, abrir o .ics mostra a tela “Adicionar ao Calendário”
+  try {
+    const url = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(text);
+    const a = document.createElement('a'); a.href = url; a.download = file.name; a.rel = 'noopener';
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent)) a.removeAttribute('download');
+    document.body.appendChild(a); a.click(); a.remove();
+    return { msg: 'Toque em “Adicionar Tudo” para colocar as sessões no Calendário, com lembrete 10 minutos antes. Se não abrir, use Compartilhar › Calendário.' };
+  } catch (e) {
+    const r = await shareFile(file);
+    return { msg: r === 'cancelled' ? 'Você cancelou.' : 'Arquivo do calendário pronto.' };
+  }
+}
 async function deliverAudio(file) {
   const r = await shareFile(file);
   if (r === 'shared') return { msg: 'Pronto.' };
   if (r === 'cancelled') return { msg: 'Você cancelou. Toque em Enviar MP3 quando quiser.' };
   return { msg: 'MP3 aberto. Use o botão Compartilhar do iPhone para enviar ou salvar.' };
 }
+
+
+/* ================= Cronograma de estudo ================= */
+const DAYS_PT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const pad2 = n => String(n).padStart(2, '0');
+const isoDay = d => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const parseDay = s => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+const todayIso = () => isoDay(new Date());
+const dayLabel = iso => { const d = parseDay(iso); return `${DAYS_PT[d.getDay()]} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
+function whenLabel(iso) {
+  const diff = Math.round((parseDay(iso) - parseDay(todayIso())) / 864e5);
+  if (diff === 0) return 'Hoje';
+  if (diff === 1) return 'Amanhã';
+  if (diff < 0) return `Atrasada (${dayLabel(iso)})`;
+  return dayLabel(iso);
+}
+function sessionFocus(i, n) {
+  const p = (i + 1) / n;
+  if (i === 0) return 'Leitura: conte em voz alta e toque devagar, compasso por compasso';
+  if ((i + 1) % 4 === 0 && p < 0.9) return 'Revisão: toque tudo desde o início, grave-se e anote o que melhorar';
+  if (p <= 0.25) return 'Leitura com metrônomo; treine mãos e pés separados nos trechos difíceis';
+  if (p <= 0.6) return 'Subir o andamento aos poucos: cada trecho 3 vezes seguidas sem erro';
+  if (p < 0.9) return 'Dinâmica e som: acentos, notas fantasma e volume igual entre as mãos';
+  return 'Andamento final: a lição inteira 3 vezes seguidas, sem parar';
+}
+const sessionParts = m => { const w = Math.max(3, Math.round(m * 0.2)), r = Math.max(2, Math.round(m * 0.15)); return `Aquecimento ${w} min · Lição ${Math.max(1, m - w - r)} min · Revisão ${r} min`; };
+function planSessions(cfg) {
+  const start = parseDay(cfg.start), dates = [];
+  for (let k = 0; k < cfg.weeks * 7; k++) { const d = new Date(start); d.setDate(d.getDate() + k); if (cfg.days.includes(d.getDay())) dates.push(isoDay(d)); }
+  const n = dates.length, ramp = Math.max(1, Math.round(n * 0.85));
+  return dates.map((date, i) => {
+    const f = ramp <= 1 ? 1 : Math.min(1, i / (ramp - 1));
+    let bpm = Math.round((cfg.bpmFrom + (cfg.bpmTo - cfg.bpmFrom) * f) / cfg.step) * cfg.step;
+    if (i >= ramp - 1) bpm = cfg.bpmTo;
+    bpm = Math.max(20, Math.min(300, bpm));
+    return { date, bpm, minutes: cfg.minutes, focus: sessionFocus(i, n), done: false, bpmDone: null, note: '' };
+  });
+}
+const Study = { editing: false, open: null, confirmDel: false };
+function savePlanChange() { S.score.modified = Date.now(); persist(); updateStudyBadge(); }
+function nextSession(p) {
+  const t = todayIso();
+  const late = p.sessions.findIndex(s => !s.done && s.date < t);
+  const up = p.sessions.findIndex(s => !s.done && s.date >= t);
+  return up >= 0 && (late < 0 || p.sessions[up].date === t) ? up : late;
+}
+function dueToday(score) {
+  const p = score && score.plan; if (!p || !p.sessions) return false;
+  const t = todayIso();
+  return p.sessions.some(s => !s.done && s.date <= t);
+}
+function updateStudyBadge() { const b = $('#studyBtn'); if (b) b.classList.toggle('due', !!(S.score && dueToday(S.score))); }
+function openStudy() {
+  Study.editing = !S.score.plan; Study.open = null; Study.confirmDel = false;
+  $('#stState').textContent = ''; $('#stFormState').textContent = '';
+  renderStudy();
+  openSheet('#studySheet');
+}
+function fillStudyForm() {
+  const p = S.score.plan, base = scoreBpm(S.score);
+  const cfg = p ? p.cfg : { start: todayIso(), weeks: 4, days: [1, 3, 5], minutes: 20, time: '19:00', bpmFrom: Math.max(40, Math.round(base * 0.6 / 2) * 2), bpmTo: base, step: 2, goal: '' };
+  $('#stStart').value = cfg.start; $('#stWeeks').value = String(cfg.weeks); $('#stMin').value = String(cfg.minutes); $('#stTime').value = cfg.time || '19:00';
+  $('#stFrom').value = cfg.bpmFrom; $('#stTo').value = cfg.bpmTo; $('#stStep').value = String(cfg.step); $('#stGoal').value = cfg.goal || '';
+  Study.days = [...cfg.days];
+  $('#stDays').innerHTML = [1, 2, 3, 4, 5, 6, 0].map(d => `<button type="button" data-d="${d}" class="${Study.days.includes(d) ? 'on' : ''}" aria-pressed="${Study.days.includes(d)}">${DAYS_PT[d]}</button>`).join('');
+  $('#stCreate').textContent = p ? 'Salvar alterações' : 'Criar cronograma';
+  $('#stCancel').hidden = !p;
+}
+$('#stDays').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const d = +b.dataset.d, i = Study.days.indexOf(d);
+  if (i >= 0) Study.days.splice(i, 1); else Study.days.push(d);
+  b.classList.toggle('on', i < 0); b.setAttribute('aria-pressed', String(i < 0));
+});
+$('#stCancel').onclick = () => { Study.editing = false; renderStudy(); };
+$('#stCreate').onclick = () => {
+  const st = $('#stFormState'); st.className = 'pdfstate err';
+  const cfg = { start: $('#stStart').value || todayIso(), weeks: +$('#stWeeks').value, days: [...Study.days].sort(), minutes: +$('#stMin').value,
+    time: $('#stTime').value || '19:00', bpmFrom: parseInt($('#stFrom').value, 10), bpmTo: parseInt($('#stTo').value, 10), step: +$('#stStep').value, goal: $('#stGoal').value.trim() };
+  if (!cfg.days.length) { st.textContent = 'Escolha pelo menos um dia da semana.'; return; }
+  if (!(cfg.bpmFrom >= 20 && cfg.bpmFrom <= 300 && cfg.bpmTo >= 20 && cfg.bpmTo <= 300)) { st.textContent = 'Use andamentos entre 20 e 300 bpm.'; return; }
+  const sessions = planSessions(cfg);
+  if (!sessions.length) { st.textContent = 'Nenhuma sessão cabe nesse período. Aumente a duração ou escolha outros dias.'; return; }
+  const old = S.score.plan;
+  if (old) sessions.forEach(s => { const o = old.sessions.find(x => x.date === s.date); if (o) { s.done = o.done; s.bpmDone = o.bpmDone; s.note = o.note; } });
+  S.score.plan = { cfg, sessions, created: old ? old.created : Date.now() };
+  st.textContent = '';
+  Study.editing = false; savePlanChange(); renderStudy();
+  flash(`Cronograma com ${sessions.length} sessões`);
+};
+const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+function renderStudy() {
+  const sc = S.score, p = sc.plan;
+  $('#stLesson').textContent = sc.title || 'Lição';
+  $('#stForm').hidden = !Study.editing; $('#stPlan').hidden = Study.editing || !p;
+  if (Study.editing) { fillStudyForm(); return; }
+  if (!p) return;
+  const n = p.sessions.length, done = p.sessions.filter(s => s.done).length;
+  const best = Math.max(0, ...p.sessions.filter(s => s.done).map(s => s.bpmDone || s.bpm));
+  const last = p.sessions[n - 1];
+  $('#stSummary').innerHTML = `${done} de ${n} sessões feitas<small>${p.cfg.bpmFrom} → ${p.cfg.bpmTo} bpm · ${p.cfg.minutes} min · ${p.cfg.days.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(d => DAYS_PT[d]).join(', ')} · até ${dayLabel(last.date)}${best ? ` · melhor andamento: ${best} bpm` : ''}</small>`;
+  $('#stBarFill').style.width = (100 * done / n).toFixed(1) + '%';
+  $('#stGoalTxt').textContent = p.cfg.goal ? 'Objetivo: ' + p.cfg.goal : '';
+  $('#stGoalTxt').hidden = !p.cfg.goal;
+  const k = nextSession(p), nx = $('#stNext');
+  if (k < 0) {
+    nx.innerHTML = `<div class="when">Cronograma concluído</div><div class="focus">Parabéns! Todas as sessões foram feitas. Para continuar, edite o cronograma e suba a meta de andamento.</div>`;
+  } else {
+    const s = p.sessions[k];
+    nx.innerHTML = `<div class="when">Próxima sessão · ${whenLabel(s.date)}</div><div class="big">${s.bpm} <small>bpm · ${s.minutes} min</small></div>
+      <div class="focus"></div><div class="parts">${sessionParts(s.minutes)}</div>
+      <div class="acts"><button class="btn primary" data-act="practice" data-k="${k}">Praticar agora</button><button class="btn" data-act="done" data-k="${k}">Marcar como feita</button></div>`;
+    nx.querySelector('.focus').textContent = s.focus;
+  }
+  const t = todayIso();
+  let html = '', wk = -1;
+  const start = parseDay(p.cfg.start);
+  p.sessions.forEach((s, i) => {
+    const w = Math.floor((parseDay(s.date) - start) / (7 * 864e5));
+    if (w !== wk) { wk = w; html += `<div class="st-week">Semana ${w + 1}</div>`; }
+    const cls = ['sess', s.done ? 'done' : '', s.date === t ? 'today' : '', s.date < t ? 'late' : ''].join(' ');
+    html += `<div class="${cls}"><button class="ck" data-act="toggle" data-k="${i}" aria-label="${s.done ? 'Desmarcar' : 'Marcar como feita'}">${CHECK}</button>
+      <button class="info" data-act="open" data-k="${i}"><b>${dayLabel(s.date)} · ${s.bpm} bpm</b><span></span></button></div>`;
+    if (Study.open === i) html += `<div class="sess-detail" data-k="${i}"><label>Andamento alcançado <input type="number" min="20" max="300" inputmode="numeric" data-f="bpmDone" value="${s.bpmDone || ''}" placeholder="${s.bpm}"> bpm</label>
+      <label>Anotação <input type="text" maxlength="200" data-f="note" placeholder="Ex.: dificuldade na virada do compasso 6"></label>
+      <div class="st-actions"><button class="btn" data-act="practice" data-k="${i}">Praticar esta sessão</button></div></div>`;
+  });
+  const list = $('#stList'); list.innerHTML = html;
+  list.querySelectorAll('.sess .info span').forEach((el, i) => { const s = p.sessions[i]; el.textContent = (s.note ? '“' + s.note + '” · ' : '') + (s.done && s.bpmDone ? `feita a ${s.bpmDone} bpm · ` : '') + s.focus; });
+  const det = list.querySelector('.sess-detail input[data-f="note"]'); if (det) det.value = p.sessions[Study.open].note || '';
+  $('#stDelete').textContent = Study.confirmDel ? 'Apagar mesmo?' : 'Apagar cronograma';
+}
+function markDone(k, val = true) {
+  const s = S.score.plan.sessions[k]; s.done = val;
+  if (val && !s.bpmDone) s.bpmDone = S.practice && S.practice.k === k ? S.practice.bpm : s.bpm;
+  if (!val) s.bpmDone = null;
+  savePlanChange();
+}
+function studyClick(e) {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const k = +b.dataset.k, act = b.dataset.act;
+  if (act === 'practice') { startPractice(k); return; }
+  if (act === 'done') { markDone(k); flash('Sessão marcada como feita'); }
+  if (act === 'toggle') markDone(k, !S.score.plan.sessions[k].done);
+  if (act === 'open') Study.open = Study.open === k ? null : k;
+  renderStudy();
+}
+$('#stNext').addEventListener('click', studyClick);
+$('#stList').addEventListener('click', studyClick);
+$('#stList').addEventListener('change', e => {
+  const inp = e.target.closest('input[data-f]'); if (!inp) return;
+  const k = +inp.closest('.sess-detail').dataset.k, s = S.score.plan.sessions[k];
+  if (inp.dataset.f === 'bpmDone') { const v = parseInt(inp.value, 10); s.bpmDone = v >= 20 && v <= 300 ? v : null; if (s.bpmDone) s.done = true; }
+  else s.note = inp.value.trim();
+  savePlanChange(); renderStudy();
+});
+$('#stEdit').onclick = () => { Study.editing = true; Study.confirmDel = false; renderStudy(); };
+$('#stDelete').onclick = () => {
+  if (!Study.confirmDel) { Study.confirmDel = true; renderStudy(); return; }
+  delete S.score.plan; Study.confirmDel = false; Study.editing = true; savePlanChange(); renderStudy(); flash('Cronograma apagado');
+};
+$('#studyBtn').onclick = openStudy;
+
+/* Praticar: toca em repetição, com metrônomo, no andamento da sessão, e conta o tempo */
+function startPractice(k) {
+  const s = S.score.plan.sessions[k];
+  S.practice = { k, bpm: s.bpm, minutes: s.minutes, t0: Date.now(), scoreId: S.score.id };
+  $('#studySheet').hidden = true;
+  S.selection = null;
+  renderPractice();
+  clearInterval(Study.timer); Study.timer = setInterval(renderPractice, 1000);
+  startPlayback();
+}
+function endPractice() { S.practice = null; clearInterval(Study.timer); $('#practiceNote').hidden = true; }
+function renderPractice() {
+  const P = S.practice, el = $('#practiceNote');
+  if (!P || P.scoreId !== S.score.id) { endPractice(); return; }
+  const sec = Math.floor((Date.now() - P.t0) / 1000), mm = Math.floor(sec / 60), ss = sec % 60;
+  el.hidden = false;
+  const reached = sec >= P.minutes * 60;
+  $('#practiceTxt').innerHTML = `Sessão ${P.k + 1} · ${P.bpm} bpm · <b>${pad2(mm)}:${pad2(ss)}</b> de ${pad2(P.minutes)}:00${reached ? ' · tempo cumprido!' : ''}`;
+}
+$('#practiceSlower').onclick = () => { if (!S.practice) return; S.practice.bpm = Math.max(20, S.practice.bpm - 4); renderPractice(); if (Player.playing) { stopPlayback(); startPlayback(); } };
+$('#practiceFaster').onclick = () => { if (!S.practice) return; S.practice.bpm = Math.min(300, S.practice.bpm + 4); renderPractice(); if (Player.playing) { stopPlayback(); startPlayback(); } };
+$('#practiceDone').onclick = () => {
+  const P = S.practice; if (!P) return;
+  stopPlayback();
+  const s = S.score.plan && S.score.plan.sessions[P.k];
+  if (s) { s.done = true; s.bpmDone = P.bpm; savePlanChange(); }
+  endPractice(); flash(`Sessão ${P.k + 1} feita a ${P.bpm} bpm`);
+};
+$('#practiceExit').onclick = () => { stopPlayback(); endPractice(); };
+
+/* Calendário (.ics) com lembrete 10 minutos antes */
+function buildIcs(score) {
+  const p = score.plan, [hh, mi] = String(p.cfg.time || '19:00').split(':').map(Number);
+  const esc = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const fold = line => { const out = []; let cur = ''; for (const ch of line) { if (new TextEncoder().encode(cur + ch).length > 73) { out.push(cur); cur = ' ' + ch; } else cur += ch; } out.push(cur); return out.join('\r\n'); };
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Bateria Score//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'X-WR-CALNAME:Estudo de bateria'];
+  p.sessions.forEach((s, i) => {
+    if (s.done || s.date < todayIso()) return;
+    L.push('BEGIN:VEVENT', `UID:${score.id}-${s.date}@bateria-score`, `DTSTAMP:${stamp}`, `DTSTART:${s.date.replace(/-/g, '')}T${pad2(hh)}${pad2(mi)}00`, `DURATION:PT${s.minutes}M`,
+      ('SUMMARY:' + esc(`Bateria: ${score.title} — ${s.bpm} bpm`)),
+      ('DESCRIPTION:' + esc(`Sessão ${i + 1} de ${p.sessions.length}. ${s.focus}.\n${sessionParts(s.minutes)}.${p.cfg.goal ? '\nObjetivo: ' + p.cfg.goal : ''}\nAbra o Bateria Score e use “Praticar agora”.`)),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', ('DESCRIPTION:' + esc('Hora de estudar bateria: ' + score.title)), 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT');
+  });
+  L.push('END:VCALENDAR');
+  return L.map(fold).join('\r\n') + '\r\n';
+}
+$('#stCal').onclick = async () => {
+  const st = $('#stState'); st.className = 'pdfstate';
+  const ics = buildIcs(S.score);
+  if (!/BEGIN:VEVENT/.test(ics)) { st.textContent = 'Não há sessões futuras pendentes para adicionar.'; return; }
+  const name = (S.score.title || 'Lição').replace(/[\/\\?%*|"<>:]/g, '-').trim() + ' - cronograma.ics';
+  const r = await deliverIcs(new File([ics], name, { type: 'text/calendar' }), ics);
+  st.textContent = r.msg; st.className = 'pdfstate' + (r.err ? ' err' : '');
+};
 
 /* Cópia de segurança */
 $('#backupBtn').onclick = async () => {
