@@ -2109,7 +2109,7 @@ function d3Hits(tl) {
   }
   return out;
 }
-const D3_CAMS = [['auto', 'Automático'], ['aerea', 'Aérea'], ['frente', 'Frente'], ['maos', 'Mãos'], ['caixa', 'Caixa'], ['rosto', 'Rosto']];
+const D3_CAMS = [['auto', 'Automático'], ['aerea', 'Aérea'], ['frente', 'Frente'], ['maos', 'Mãos'], ['pegada', 'Pegada D'], ['pegadaE', 'Pegada E'], ['caixa', 'Caixa'], ['rosto', 'Rosto']];
 const D3 = { open: false, cam: 'auto' };
 function d3CamButtons() {
   $('#d3Cams').innerHTML = D3_CAMS.map(([k, l]) => `<button data-cam="${k}" class="${D3.cam === k ? 'on' : ''}">${l}</button>`).join(' ') + (D3.cam === 'livre' ? ' <button class="on" data-cam="livre">Livre</button>' : '');
