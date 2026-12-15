@@ -35,3 +35,6 @@ As músicas e ritmos que você gera com o app são seus.
 
 **Codificador MP3** — LAME, via lamejs (https://github.com/zhuker/lamejs), licença LGPL. Incluído sem modificações como
 arquivo separado (`lame.min.js`). Site do LAME: https://lame.sourceforge.io
+
+## Baterista 3D
+- Three.js r149 (three.min.js), © mrdoob e colaboradores, licença MIT.
