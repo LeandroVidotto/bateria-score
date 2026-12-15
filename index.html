@@ -385,6 +385,21 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 .ex-sec { margin: 22px 4px 8px; font-size: 13px; font-weight: 800; text-transform: none; letter-spacing: 0; color: var(--muted); }
 .ex-lh .who { display: block; font-size: 13px; font-weight: 600; color: var(--fg); margin: 1px 0; }
 .ex-kind { display: inline-block; font-size: 12px; font-weight: 700; background: var(--chip); border-radius: 6px; padding: 3px 8px; margin-bottom: 8px; color: var(--muted); }
+
+/* Baterista 3D */
+#d3Panel { position: sticky; top: 0; z-index: 7; background: #0d0705; color: #f3e7dc; border-bottom: 1px solid #000; }
+#d3Panel .d3bar { display: flex; align-items: center; gap: 6px; padding: 6px max(10px, env(safe-area-inset-left, 0px)); font-size: 13px; overflow-x: auto; scrollbar-width: none; }
+#d3Panel .d3bar::-webkit-scrollbar { display: none; }
+#d3Panel .d3bar b { white-space: nowrap; margin-right: 4px; }
+#d3Panel .d3bar button { flex: none; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; border-radius: 999px; padding: 5px 11px; font: inherit; font-weight: 600; cursor: pointer; }
+#d3Panel .d3bar button.on { background: #e8a24a; border-color: #e8a24a; color: #1a0d05; }
+#d3Panel .d3bar .sp { flex: 1 0 8px; }
+#d3Cams { display: flex; gap: 6px; flex: none; }
+#d3View { position: relative; height: min(46vh, 430px); }
+#d3View .d3msg { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; opacity: .8; text-align: center; padding: 20px; }
+#d3View::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.45) 100%); }
+#d3Panel.full { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; }
+#d3Panel.full #d3View { flex: 1; height: auto; }
 </style>
 
 </head>
@@ -398,11 +413,13 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <button class="icon" id="undoBtn" aria-label="Desfazer"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
       <button class="icon" id="redoBtn" aria-label="Refazer"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
       <button class="icon" id="studyBtn" aria-label="Cronograma de estudo"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14l2.2 2.2L16 12.5"/></svg></button>
+      <button class="icon" id="d3Btn" aria-label="Baterista 3D"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.4"/><path d="M8 21v-5l-2.5-4.5M16 21v-5l2.5-4.5M8.5 9.5h7l-1 6h-5z"/><path d="M3 9.5 6.5 12M21 9.5 17.5 12"/></svg></button>
       <button class="pdf" id="printBtn" aria-label="Exportar PDF ou MP3"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Exportar</span></button>
     </div>
   </header>
 
   <main id="desk">
+    <div id="d3Panel" hidden><div class="d3bar"><b>Baterista 3D</b><button id="d3Play">▶ Tocar</button><span id="d3Cams"></span><span class="sp"></span><button id="d3Full" aria-label="Tela cheia">⤢</button><button id="d3Close" aria-label="Fechar">✕</button></div><div id="d3View"></div></div>
     <div id="refPanel" hidden><div class="refbar"><b>Referência</b><span class="sp"></span><button id="refToggle">Ocultar</button><button id="refRemove">Remover</button></div><div class="refimg"><img id="refImg" alt="Imagem do ritmo para copiar"></div></div>
     <div class="gut paperwrap">
       <div class="notes">
@@ -2075,6 +2092,49 @@ function scheduleAll(ac, dest, tl, t0, opt) {
 }
 const soundPrefs = () => ({ human: prefs.human !== false, room: prefs.room !== false });
 
+/* ================= Baterista 3D ================= */
+// notas da linha do tempo -> golpes para o baterista virtual (mesmos tempos e intensidades do áudio)
+function d3Hits(tl) {
+  const out = []; let dyn = 0.9;
+  for (const it of tl.items) {
+    const e = it.e; if (!e) continue;
+    if (e.dyn && DYN_MUL[e.dyn]) dyn = DYN_MUL[e.dyn];
+    if (isRest(e)) continue;
+    const base = e.accent !== 'none' ? 1.12 : 0.75;
+    for (const n of e.notes) {
+      if (it.skip.includes(n.inst)) continue;
+      out.push({ t: it.t, inst: n.inst, vel: n.ghost ? 0.2 : base * dyn, stk: e.sticking === 'R' || e.sticking === 'L' ? e.sticking : null });
+      if (e.ornament === 'flam' || e.ornament === 'drag') out.push({ t: it.t - 0.03, inst: n.inst, vel: 0.2, stk: e.sticking === 'R' ? 'L' : e.sticking === 'L' ? 'R' : null });
+    }
+  }
+  return out;
+}
+const D3_CAMS = [['auto', 'Automático'], ['aerea', 'Aérea'], ['frente', 'Frente'], ['maos', 'Mãos'], ['caixa', 'Caixa'], ['rosto', 'Rosto']];
+const D3 = { open: false, cam: 'auto' };
+function d3CamButtons() {
+  $('#d3Cams').innerHTML = D3_CAMS.map(([k, l]) => `<button data-cam="${k}" class="${D3.cam === k ? 'on' : ''}">${l}</button>`).join(' ') + (D3.cam === 'livre' ? ' <button class="on" data-cam="livre">Livre</button>' : '');
+}
+async function openDrummer3D() {
+  const p = $('#d3Panel'); p.hidden = false; D3.open = true; $('#d3Btn').classList.add('on');
+  const v = $('#d3View'); d3CamButtons();
+  if (!window.THREE || !window.Drummer3D) {
+    v.innerHTML = '<div class="d3msg">Montando o estúdio…</div>';
+    try { if (!window.THREE) await loadScript('three.min.js'); if (!window.Drummer3D) await loadScript('drummer3d.js'); }
+    catch (e) { v.innerHTML = '<div class="d3msg">Não consegui carregar o 3D. Confira a conexão e tente de novo.</div>'; return; }
+  }
+  if (!D3.open) return;
+  v.innerHTML = '';
+  try {
+    Drummer3D.mount(v, { camera: D3.cam, onCamera: c => { D3.cam = c; d3CamButtons(); } });
+    Drummer3D.follow(() => Player.playing && Player.tl && Player.ctx ? { t: Player.ctx.currentTime - Player.t0, key: Player.tl, hits: () => d3Hits(Player.tl) } : null);
+  } catch (e) { v.innerHTML = '<div class="d3msg">Este aparelho não conseguiu abrir o 3D (WebGL).</div>'; }
+}
+function closeDrummer3D() {
+  D3.open = false; $('#d3Panel').hidden = true; $('#d3Panel').classList.remove('full'); $('#d3Btn').classList.remove('on');
+  if (window.Drummer3D) Drummer3D.unmount();
+}
+function d3SyncPlay() { const b = $('#d3Play'); if (b) b.textContent = Player.playing ? '■ Parar' : '▶ Tocar'; }
+
 async function startPlayback() {
   const ac = audio();
   if (!ac) { msg('Este navegador não toca som.'); return; }
@@ -2760,6 +2820,12 @@ function buildPalette() {
   $('#zoomIn').onclick = () => setZoom(S.zoom + 1);
   $('#zoomOut').onclick = () => setZoom(S.zoom - 1);
   $('#playBtn').onclick = () => { if (Player.playing) stopPlayback(); else startPlayback(); };
+  $('#d3Btn').onclick = () => { if (D3.open) closeDrummer3D(); else openDrummer3D(); };
+  $('#d3Close').onclick = closeDrummer3D;
+  $('#d3Full').onclick = () => $('#d3Panel').classList.toggle('full');
+  $('#d3Play').onclick = () => { if (Player.playing) stopPlayback(); else startPlayback(); };
+  $('#d3Cams').onclick = e => { const b = e.target.closest('[data-cam]'); if (!b) return; D3.cam = b.dataset.cam; if (window.Drummer3D) Drummer3D.setCamera(D3.cam); d3CamButtons(); };
+  setInterval(() => { if (D3.open) d3SyncPlay(); }, 300);
 }
 function setZoom(z) {
   S.zoom = Math.max(0, Math.min(ZOOMS.length - 1, z)); prefs.zoom = S.zoom; savePrefs();
