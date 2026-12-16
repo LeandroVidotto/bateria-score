@@ -1,18 +1,19 @@
 // Bateria Score — funciona sem internet depois da primeira abertura.
 // Ao publicar uma versão nova, mude o número abaixo.
-const CACHE = 'bateria-score-v33';
+const CACHE = 'bateria-score-v34';
 const FILES = ['./index.html', './manifest.json', './lame.min.js',
   './kit-estudio.json', './kit-estudio.mp3', './kit-perc.json', './kit-perc.mp3',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './three.min.js', './bateria3d.js', './fonts/texgyreadventor-bold.otf'];   // Bateria 3D abre sem internet
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // cache: 'reload' busca da rede de verdade (sem a cópia antiga do navegador)
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('bs-baterista'))   // vídeos do baterista ficam guardados.map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))   // apaga as versões antigas (e os vídeos do baterista antigo)
     .then(() => self.clients.claim()));
 });
 
@@ -21,7 +22,6 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  if (/\.mp4$/.test(new URL(req.url).pathname)) return;   // vídeos: direto da rede (pedidos por partes)
   if (req.mode === 'navigate') {
     e.respondWith(fetch(req).then(res => {
       const copy = res.clone();

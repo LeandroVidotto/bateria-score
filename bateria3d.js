@@ -12,6 +12,10 @@ window.Bateria3D = {
   isOpen: () => !!(api && api.isOpen()),
   open(cfg) { if (!api) api = boot(cfg); api.show(); },
   close() { if (api) api.hide(); },
+  // filmagem para o vídeo MP4: Bateria3D.film(cfg, {tl, focus, cut}) -> {frame(tau, shot, u), shapes, where(inst), dispose()}
+  film(cfg, o) { if (!api) api = boot(cfg); return api.film(o); },
+  focusList(cfg) { if (!api) api = boot(cfg); return api.focusList(); },
+  focusKey(cfg) { if (!api) api = boot(cfg); return api.focusKey(); },
   get _t() { return api && api._t; }
 };
 
@@ -84,7 +88,6 @@ function setS(r, ph, th) {
   camera.lookAt(controls.target);
   poke();
 }
-
 /* ---------- reflexos de estúdio: painéis de luz quente, fria e de recorte ---------- */
 function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function tex(c) { const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
@@ -269,6 +272,18 @@ function drawPlat() {
   else { platT.image = c; platT.needsUpdate = true; poke(); }
 }
 drawPlat();
+// palco liso para o vídeo: só o degradê e os anéis discretos, sem a régua de graus do giro
+let stageT = null;
+function stageTex() {
+  if (stageT) return stageT;
+  const W = 1024, m = W / 2, [c, g] = cnv(W, W);
+  const gr = g.createRadialGradient(m, m, 40, m, m, m);
+  gr.addColorStop(0, '#2d343d'); gr.addColorStop(.85, '#20262d'); gr.addColorStop(1, '#171b20');
+  g.fillStyle = gr; g.fillRect(0, 0, W, W);
+  g.strokeStyle = 'rgba(205,214,225,.22)'; g.lineWidth = 3;
+  [.93, .965].forEach(f => { g.beginPath(); g.arc(m, m, m * f, 0, Math.PI * 2); g.stroke(); });
+  return (stageT = tex(c));
+}
 function blobTex() {
   const [c, g] = cnv(256, 256), gr = g.createRadialGradient(128, 128, 4, 128, 128, 128);
   gr.addColorStop(0, 'rgba(0,0,0,.62)'); gr.addColorStop(.55, 'rgba(0,0,0,.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
@@ -341,8 +356,6 @@ scene.add(turn);
 }
 if (document.fonts && document.fonts.load) document.fonts.load('700 38px "LV Rotulo"').then(drawPlat).catch(() => {});
 if (document.fonts && document.fonts.load) document.fonts.load('700 54px "LV Titulo"').then(() => { if (!frontC) return; drawFront(frontC); M.front.map.needsUpdate = true; poke(); }).catch(() => {});
-
-
 /* ---------- peças: medidas reais em metros ---------- */
 let Q, kit = null;
 const PARTS = [];
@@ -727,7 +740,7 @@ function solvePose(st) {
   });
   const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, st.ak, st.gr, st.floorK, st.kup)];
   const legs = [0, 1].map(s => {
-    const F = feet[s], m = s ? -1 : 1, hip = HIPS[s], K = ik(hip, F.A, BD.Lt, BD.Lc, V(.2 * m, .45, 1)), b = 9 + s * 3;
+    const F = feet[s], hip = HIPS[s], K = ik(hip, F.A, BD.Lt, BD.Lc, s ? V(-.2, .45, 1) : V(.1, 1, .4)), b = 9 + s * 3;
     const kn = new THREE.Vector3().crossVectors(K.clone().sub(hip), F.A.clone().sub(K)).normalize();
     Mx[b] = frameM(hip, K.clone().sub(hip), Z_.clone().addScaledVector(kn, 0));
     Mx[b + 1] = frameM(K, F.A.clone().sub(K), F.f);
@@ -884,9 +897,17 @@ function contacts() {
     const toD = V(TX - C.x, 0, TZ - C.z).projectOnPlane(n).normalize(), lat = X_.clone().projectOnPlane(n).normalize();
     const at = (s, r, l, up) => C.clone().addScaledVector(toD, r).addScaledVector(lat, (s ? -1 : 1) * l).addScaledVector(n, up);
     const fl = p.key.startsWith('surdo');
+    // aro (cross-stick): a mão esquerda deita a baqueta sobre a pele, a ponta de trás apoiada perto da borda,
+    // e o corpo da baqueta bate no aro do lado oposto (por volta de 1 a 2 horas, na visão do baterista)
+    if (p.key === 'caixa') out.cross = [0, 1].map(s => {
+      const m = s ? -1 : 1, dir = lat.clone().multiplyScalar(-m * .55).addScaledVector(toD, -.85).normalize();
+      const P = C.clone().addScaledVector(dir, R + .08).addScaledVector(n, .021), d0 = dir.clone().addScaledVector(n, .035).normalize();
+      const h0 = d0.clone().applyAxisAngle(n, m * .3);
+      return {P, d0, h0, roll: .12};
+    });
     if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .55, [.2, .35]));
     if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .5, [.2, .1])); return; }
-    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .08, .045, .003), n, s, .26, .45, fl ? [.3, .3] : [.5, .06])
+    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .55, fl ? [.42, .42] : [.72, .26])
       : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .62, [.5, -.05])
       : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .55, p.key === 'conducao' ? [.2, .35] : [.2, .15]));
   });
@@ -919,9 +940,7 @@ function poseRig(st) {
   const hh = PART.chimbal;
   if (hh) hh.hiG.position.y = hh.hy + .021 * clamp((-.05 - st.ah) / .14, 0, 1);
 }
-
 let FOCUS_SET = null;
-
 function build() {
   if (kit) { turn.remove(kit); kit.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   PARTS.length = 0;
@@ -1122,7 +1141,6 @@ function hits(dt) {
   });
   return on;
 }
-
 function applyVis() {
   PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
   if (RIG) poseRig(restSt());
@@ -1257,11 +1275,12 @@ function focusCam(hands) {
 const LIVE = {bl: 0, last: null, tl: null, ev: null, lastTau: null, on: null};
 const ease = q => q <= 0 ? 0 : q >= 1 ? 1 : q * (2 - q), smooth = q => q <= 0 ? 0 : q >= 1 ? 1 : q * q * (3 - 2 * q);
 const PIECE = {hiHat: 'chimbal', hiHatOpen: 'chimbal', hiHatHalf: 'chimbal', ride: 'conducao', rideBell: 'cupula', crash: 'ataque1', splash: 'splash', china: 'china',
-  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'caixa', rhythm: 'caixa',
+  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
   floorTom: 'surdo1', floorTom2: 'surdo2'};
 const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'splash' || k === 'china' || k === 'cowbell';
-const shown = key => { const k = key === 'cupula' ? 'conducao' : key; return !!(PART[k] && PART[k].obj.visible && CT[key]); };
-function compileTl(tl) {
+const partOf = key => key === 'cupula' ? 'conducao' : key === 'cross' ? 'caixa' : key;
+const shown = key => { const k = partOf(key); return !!(PART[k] && PART[k].obj.visible && CT[key]); };
+function compileTl(tl, loops) {
   const groups = new Map(), whole = tl.whole || 2, beat = whole / 4, dm = cfg.dyn || {};
   let dyn = .9;
   for (const it of tl.items) {
@@ -1279,7 +1298,8 @@ function compileTl(tl) {
     }
   }
   const G = [...groups.values()].sort((a, b) => a.t - b.t);
-  const ost = G.filter(g => g.h.some(n => isCym(n.key) && shown(n.key))).length >= Math.max(1, G.length) * .3;
+  // as mãos são escolhidas como no kit inteiro (mesmo com o foco numa peça): a direita no prato, a esquerda na caixa
+  const ost = G.filter(g => g.h.some(n => isCym(n.key) && CT[n.key])).length >= Math.max(1, G.length) * .3;
   const hands = [[], []], kick = [], hat = [], fx = [], hatShown = !!(PART['estante-chimbal'] && PART['estante-chimbal'].obj.visible);
   let lastT = -9, lastH = 0;
   G.forEach(g => {
@@ -1287,21 +1307,24 @@ function compileTl(tl) {
       if (n.inst === 'bass') { if (shown('bumbo') || (PART.bumbo && PART.bumbo.obj.visible)) { kick.push({t: g.t, v: n.vel}); fx.push({t: g.t, key: 'bumbo', v: n.vel}); } }
       else if (hatShown) { hat.push({t: g.t, lv: 0, p: 1}); fx.push({t: g.t, key: 'chimbal', v: .35}); }
     });
-    const hs = g.h.filter(n => shown(n.key)).slice(0, 2);
-    if (!hs.length) return;
+    const hs = g.h.filter(n => CT[n.key]).sort((a, b) => (shown(b.key) ? 1 : 0) - (shown(a.key) ? 1 : 0)).slice(0, 2);
+    if (!hs.some(n => shown(n.key))) return;
     let asg;
     if (hs.length === 2) {
       hs.sort((a, b) => (isCym(a.key) ? 0 : 1) - (isCym(b.key) ? 0 : 1) || CT[a.key][1].P.x - CT[b.key][1].P.x);
       asg = [[hs[0], 1], [hs[1], 0]];
     } else {
       const n = hs[0];
-      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : isCym(n.key) ? 1 : ost ? 0 : g.t - lastT <= beat * .6 ? 1 - lastH : 1;
+      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : n.key === 'cross' ? 0 : isCym(n.key) ? 1 : ost ? 0 : g.t - lastT <= beat * .6 ? 1 - lastH : 1;
       asg = [[n, s]]; lastT = g.t; lastH = s;
     }
-    asg.forEach(([n, s]) => {
-      const th = n.ghost ? .17 : n.acc ? clamp(.75 + .25 * n.dyn, .8, 1.1) : clamp(.25 + .35 * n.dyn, .3, .7);
-      hands[s].push({t: g.t, key: n.key, th});
-      fx.push({t: g.t, key: n.key === 'cupula' ? 'conducao' : n.key, v: n.vel});
+    asg.filter(([n]) => shown(n.key)).forEach(([n, s]) => {
+      // alturas do método: acento parte do alto (golpe para baixo), nota normal de altura média,
+      // toque (tap) a 5 a 8 cm da pele quando há acentos por perto, fantasma rente à pele; no aro, só o punho
+      const k = n.ghost ? 'g' : n.acc ? 'a' : 'n';
+      const th = n.key === 'cross' ? (n.acc ? .26 : .2) : k === 'g' ? .17 : k === 'a' ? clamp(.75 + .25 * n.dyn, .8, 1.1) : clamp(.25 + .35 * n.dyn, .3, .7);
+      hands[s].push({t: g.t, key: n.key, th, k, dyn: n.dyn});
+      fx.push({t: g.t, key: partOf(n.key), v: n.vel});
       if (n.key === 'chimbal') hat.push({t: g.t, lv: n.inst === 'hiHatOpen' ? 1 : n.inst === 'hiHatHalf' ? .45 : 0});
       // flam e drag: notas de enfeite da outra mão, rente à pele, logo antes
       if (n.orn === 'flam') hands[1 - s].push({t: g.t - .032, key: n.key, th: .12});
@@ -1314,8 +1337,19 @@ function compileTl(tl) {
     });
   });
   [hands[0], hands[1], kick, hat, fx].forEach(a => a.sort((x, y) => x.t - y.t));
+  // golpes do método (Lesson 7): perto de um acento da mesma mão, a nota sem acento vira toque (tap);
+  // assim o acento termina baixo (down stroke) e a nota antes dele sobe (up stroke)
+  hands.forEach(a => {
+    const at = a.filter(n => n.k === 'a').map(n => n.t);
+    if (!at.length) return;
+    let j = 0;
+    a.forEach(n => {
+      while (j < at.length && at[j] < n.t - 2 * beat - 1e-6) j++;
+      if (n.k === 'n' && n.key !== 'cross' && j < at.length && at[j] <= n.t + 2 * beat + 1e-6) n.th = clamp(.12 + .12 * n.dyn, .18, .28);
+    });
+  });
   // em repetição, as primeiras notas do próximo giro (e as últimas do anterior) deixam a volta contínua
-  if (cfg.loops && cfg.loops()) {
+  if (loops) {
     const st = tl.start || 0, per = tl.total - st;
     if (per > .2) [hands[0], hands[1], kick, hat].forEach(a => {
       const nx = a.filter(n => n.t >= st - 1e-6).slice(0, 4).map(n => Object.assign({}, n, {t: n.t + per}));
@@ -1323,7 +1357,7 @@ function compileTl(tl) {
       a.unshift(...pv); a.push(...nx);
     });
   }
-  LIVE.ev = {hands, kick, hat, fx, beat};
+  return {hands, kick, hat, fx, beat};
 }
 // nota anterior e próxima; antes da primeira e depois da última, uma nota imaginária afastada (mão em repouso)
 function around(ev, tau) {
@@ -1380,8 +1414,8 @@ function armState(list, s, tau, home, gapHat) {
   const w = Math.max(1 - smooth((dP - .35) / .5), 1 - smooth((dN - .5) / .6));
   return {c: lerpC(cP, cN, mv), lf: lf + ex * .35, lw: lw + ex * .65, w};
 }
-function playState(tau) {
-  const ev = LIVE.ev, oa = hatOpen(ev.hat, tau), k = kickState(ev.kick, tau), h = homes(), st = restSt(h);
+function playState(tau, ev) {
+  const oa = hatOpen(ev.hat, tau), k = kickState(ev.kick, tau), h = homes(), st = restSt(h);
   st.arm = [0, 1].map(s => {
     const a = armState(ev.hands[s], s, tau, h[s], .021 * oa), r = st.arm[s], w = smooth(a.w);
     return w >= 1 ? a : {c: lerpC(r.c, a.c, w), lf: r.lf + (a.lf - r.lf) * w, lw: r.lw + (a.lw - r.lw) * w};
@@ -1407,8 +1441,8 @@ function mixSt(a, b, t) {
   return o;
 }
 // batidas que a pose acabou de passar: tambor vibra, prato balança (o som é o do app)
-function flashHits(a, b) {
-  for (const n of LIVE.ev.fx) {
+function flashHits(a, b, ev) {
+  for (const n of ev.fx) {
     if (n.t <= a) continue;
     if (n.t > b) break;
     const p = PART[n.key]; if (!p) continue;
@@ -1423,15 +1457,15 @@ function syncPlay(on) {
 function animate(dt) {
   const P = cfg.player, on = !!(P && P.playing && P.bus && P.tl && P.ctx);
   syncPlay(!!(P && P.playing));
-  if (on && P.tl !== LIVE.tl) { LIVE.tl = P.tl; compileTl(P.tl); LIVE.lastTau = null; }
+  if (on && P.tl !== LIVE.tl) { LIVE.tl = P.tl; LIVE.ev = compileTl(P.tl, !!(cfg.loops && cfg.loops())); LIVE.lastTau = null; }
   if (!on && LIVE.bl === 0) return false;
   LIVE.bl = clamp(LIVE.bl + (on ? dt / .25 : -dt / .35), 0, 1);
   const rest = restSt();
   if (on && LIVE.ev) {
     const ac = P.ctx, tau = ac.currentTime - P.t0 - (ac.outputLatency || ac.baseLatency || 0);
-    if (LIVE.lastTau != null && tau > LIVE.lastTau) flashHits(LIVE.lastTau, tau);
+    if (LIVE.lastTau != null && tau > LIVE.lastTau) flashHits(LIVE.lastTau, tau, LIVE.ev);
     LIVE.lastTau = tau;
-    LIVE.last = playState(tau);
+    LIVE.last = playState(tau, LIVE.ev);
   }
   if (RIG) poseRig(mixSt(rest, LIVE.last || rest, smooth(LIVE.bl)));
   return true;
@@ -1456,6 +1490,7 @@ function animate(dt) {
 
 /* ---------- tamanho e laço (só redesenha quando algo muda ou toca) ---------- */
 function size() {
+  if (FILM) return;
   const w = vp.clientWidth, h = vp.clientHeight;
   if (!w || !h) return;
   renderer.setSize(w, h, false);
@@ -1465,12 +1500,13 @@ function size() {
 }
 new ResizeObserver(size).observe(vp);
 const clock = new THREE.Clock();
-let raf = 0, lastTurn = -1, built = false;
+let raf = 0, lastTurn = -1, built = false, camReady = false;
 function frame() {
   raf = 0;
   if (panel.hidden) return;
   raf = requestAnimationFrame(frame);
   const dt = Math.min(clock.getDelta(), .05);
+  if (FILM) return;   // o vídeo MP4 está usando o renderizador
   if (S.spin) S.turn = (S.turn + dt * 30) % 360;
   if (S.turn !== lastTurn) { lastTurn = S.turn; turn.rotation.y = rad(S.turn); dirty = 2; }
   if (hits(dt)) dirty = 2;
@@ -1490,7 +1526,8 @@ function show() {
     // monta depois de a mensagem aparecer: o corpo do baterista leva um instante para ser esculpido
     setTimeout(() => {
       try {
-        build();
+        if (!kit) build();
+        camReady = true;
         setFocus(FOCUS_K, false);
         setS(camera.aspect < .9 ? 5.5 : 4.4, VIEWS.home[1], rad(VIEWS.home[0]));
         if (FOCUS_K !== 'kit') focusCam();
@@ -1498,6 +1535,11 @@ function show() {
       } catch (err) { E('b3Load').textContent = 'Não foi possível montar a bateria 3D neste aparelho.'; }
       poke();
     }, 60);
+  } else if (!camReady && kit) {
+    camReady = true;
+    setFocus(FOCUS_K, false);
+    setS(camera.aspect < .9 ? 5.5 : 4.4, VIEWS.home[1], rad(VIEWS.home[0]));
+    if (FOCUS_K !== 'kit') focusCam();
   }
   clock.getDelta();
   if (!raf) raf = requestAnimationFrame(frame);
@@ -1509,6 +1551,138 @@ function hide() {
   if (cfg.btn) { cfg.btn.classList.remove('on'); cfg.btn.setAttribute('aria-pressed', 'false'); cfg.btn.focus && cfg.btn.focus(); }
   if (raf) { cancelAnimationFrame(raf); raf = 0; }
 }
-return {show, hide, isOpen: () => !panel.hidden, _t: {get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
+
+/* ---------- filmagem: quadros do baterista 3D para o vídeo MP4 do app ----------
+   Usa o mesmo renderizador (o painel fica parado enquanto filma). Num quadro de (w + tw) x h:
+   à esquerda a câmera que troca no tempo, à direita a vista de cima (faixa ty..ty+th), com o contorno
+   de cada peça visto de cima para o vídeo acender as notas com a cor da mão. */
+let FILM = null;
+// [ângulo em graus (0 = de frente), inclinação, distância, alvo, deriva lenta em graus]
+const SHOT = {
+  frente: [0, 1.32, 3.7, 'home', 7], direita: [-38, 1.2, 3.5, 'home', 9], esquerda: [44, 1.22, 3.3, 'home', -9],
+  alto: [4, .72, 3.8, 'home', 5], costas: [180, 1.04, 2.8, 'home', 8], costasD: [-150, .9, 2.2, 'home', -6], tres4: [-32, 1.2, 4, 'home', 0],
+  maos: [150, .62, 1.35, 'hands', 8], maosE: [100, .8, 1.5, 'hands', -6], maosD: [-80, .8, 1.5, 'hands', 6], maosF: [20, .42, 1.75, 'hands', -6],
+  pes: [50, 1.32, 1.9, 'feet', 6]
+};
+const WH3 = Object.assign({}, PIECE, {crossStick: 'caixa', bass: 'bumbo', hiHatPedal: 'pedal-chimbal'});
+function shotList(mode, f, feet) {
+  if (f.parts) {
+    const c = f.cam, T = f.foot ? 'feet' : 'focus';
+    if (mode === 'fixed') return [[c[0], c[1], c[2], T, 4]];
+    if (f.foot) return [[c[0], c[1], c[2], T, 6], [95, 1.38, 1.7, T, 6], [-95, 1.38, 1.7, T, -6], [150, 1.0, 1.6, T, 5]];
+    return [[c[0], c[1], c[2], T, 6], [c[0] - 34, c[1] + .05, c[2] * 1.1, T, -6], [c[0] + 28, c[1] - .1, c[2] * 1.05, T, 6], [c[0] + 4, c[1] - .3, c[2] * 1.25, T, 4]];
+  }
+  if (mode === 'fixed') return [SHOT.tres4];
+  if (mode === 'front') return [SHOT.frente, SHOT.direita, SHOT.esquerda, SHOT.alto];
+  if (mode === 'hands') return [SHOT.maos, SHOT.maosF, SHOT.maosE, SHOT.maosD];
+  return [SHOT.frente, SHOT.maos, SHOT.direita, SHOT.esquerda, SHOT.maosF, SHOT.alto, SHOT.costasD, SHOT.maosD, SHOT.costas].concat(feet ? [SHOT.pes] : []);
+}
+function shotTarget(kind, f) {
+  if (kind === 'home') return HOME.clone();
+  const P = V(0, 0, 0);
+  if (kind === 'feet') P.copy(PED.k.o).add(V(.12, .2, -.06));
+  else {
+    const keys = kind === 'focus' && f.parts ? f.parts.filter(k => CT[k]) : ['caixa', 'chimbal'];
+    keys.forEach(k => P.add(CT[k][0].P).add(CT[k][1].P));
+    P.multiplyScalar(1 / Math.max(1, keys.length * 2)).add(V(0, .1, -.14));
+  }
+  return kit.localToWorld(P);
+}
+function hull(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+function topCam(A) {
+  const box = new THREE.Box3(), b = new THREE.Box3();
+  PARTS.forEach(p => { if (p.obj.visible && p.key !== 'baterista' && p.key !== 'banco') { b.setFromObject(p.obj); if (!b.isEmpty()) box.union(b); } });
+  if (box.isEmpty()) box.setFromObject(kit);
+  const c = box.getCenter(V(0, 0, 0)), ex = (box.max.x - box.min.x) / 2 * 1.06 + .03, ez = (box.max.z - box.min.z) / 2 * 1.06 + .03;
+  const hw = Math.max(ex, ez * A), hh = hw / A;
+  const cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, .1, 20);
+  cam.up.set(0, 0, 1); cam.position.set(c.x, box.max.y + 2.5, c.z); cam.lookAt(c.x, 0, c.z);
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+  return cam;
+}
+// contorno das peças na vista de cima, em pixels da faixa de cima
+function topShapes(cam, W, H) {
+  const out = {}, prj = v => { const q = v.clone().project(cam); return [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H]; };
+  const ring = (o, r, n) => { const pts = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; pts.push(prj(V(Math.cos(a) * r, 0, Math.sin(a) * r).applyMatrix4(o.matrixWorld))); } return pts; };
+  const boxPts = o => { const b = new THREE.Box3().setFromObject(o), pts = []; for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) pts.push(prj(V(x, y, z))); return pts; };
+  const put = (key, kind, pts) => {
+    const h = hull(pts); if (h.length < 3) return;
+    let A = 0, cx = 0, cy = 0;
+    for (let i = 0; i < h.length; i++) { const [x0, y0] = h[i], [x1, y1] = h[(i + 1) % h.length], c = x0 * y1 - x1 * y0; A += c; cx += (x0 + x1) * c; cy += (y0 + y1) * c; }
+    A /= 2; if (Math.abs(A) < 1) return;
+    out[key] = {pts: h, x: cx / (6 * A), y: cy / (6 * A), r: Math.sqrt(Math.abs(A) / Math.PI), kind};
+  };
+  PARTS.forEach(p => {
+    if (!p.obj.visible) return;
+    if (p.key === 'bumbo') put('bumbo', 'shell', boxPts(p.drum));
+    else if (p.kind === 'drum') put(p.key, 'drum', ring(p.drum.userData.top, p.drum.userData.r, 36));
+    else if (p.kind === 'cym' || p.kind === 'hat') { put(p.key, 'cym', ring(p.c, p.R, 40)); if (p.key === 'conducao') put('cupula', 'bell', ring(p.c, .062, 20)); }
+    else if (p.kind === 'bell') put(p.key, 'bell', boxPts(p.c));
+  });
+  if (RIG && RIG.kb && PART.pedal && PART.pedal.obj.visible) put('pedal', 'pedal', boxPts(RIG.kb));
+  if (RIG && RIG.hb && PART['estante-chimbal'] && PART['estante-chimbal'].obj.visible) put('pedal-chimbal', 'pedal', boxPts(RIG.hb));
+  return out;
+}
+function quiet() { PARTS.forEach(p => { if (p.hit) p.hit = .001; }); hits(0); }
+function film(o) {
+  if (FILM) FILM.dispose();
+  if (!kit) { built = true; build(); E('b3Load').hidden = true; }
+  const f = FOCUS.find(x => x.k === o.focus) || FOCUS.find(x => x.k === FOCUS_K) || FOCUS[0];
+  const W1 = o.w || 800, H1 = o.h || 450, W2 = o.tw || 480, H2 = o.th || 300, TY = o.ty || 40;
+  FILM = {};
+  FOCUS_SET = f.parts ? new Set([...f.parts, 'banco', 'baterista']) : null;
+  PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
+  turn.rotation.y = 0;
+  PM.top.map = stageTex();
+  quiet();
+  if (RIG) poseRig(restSt());
+  scene.updateMatrixWorld(true);
+  renderer.setPixelRatio(1);
+  renderer.setSize(W1 + W2, H1, false);
+  const camM = new THREE.PerspectiveCamera(30, W1 / H1, .05, 60), camT = topCam(W2 / H2);
+  const ev = compileTl(o.tl, false), shapes = topShapes(camT, W2, H2);
+  const shots = o.specs || shotList(o.cut, f, ev.kick.length > 0 || ev.hat.some(h => h.p)), tgts = {};
+  let last = null;
+  const F = FILM = {
+    canvas: renderer.domElement, shapes, shots: shots.length, focus: f.k, focusName: f.n,
+    where(inst) { const k = WH3[inst]; return k && shapes[k] ? k : null; },
+    frame(tau, k, u) {
+      if (FILM !== F) return null;
+      if (last == null || tau < last - 1e-6 || tau - last > .5) quiet();
+      else if (tau > last) { flashHits(last, tau, ev); hits(Math.min(.1, tau - last)); }
+      last = tau;
+      poseRig(playState(tau, ev));
+      const sp = shots[((k || 0) % shots.length + shots.length) % shots.length], T = tgts[sp[3]] || (tgts[sp[3]] = shotTarget(sp[3], f));
+      const q = clamp(u || 0, 0, 1), th = rad(sp[0] + sp[4] * (q - .5)), r = sp[2] * (1.03 - .06 * q), ph = sp[1];
+      camM.position.set(T.x + r * Math.sin(ph) * Math.sin(th), T.y + r * Math.cos(ph), T.z + r * Math.sin(ph) * Math.cos(th));
+      camM.lookAt(T);
+      renderer.setScissorTest(true);
+      renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+      renderer.setViewport(0, 0, W1, H1); renderer.setScissor(0, 0, W1, H1); renderer.render(scene, camM);
+      renderer.setViewport(W1, H1 - TY - H2, W2, H2); renderer.setScissor(W1, H1 - TY - H2, W2, H2); renderer.render(scene, camT);
+      return renderer.domElement;
+    },
+    dispose() {
+      if (FILM !== F) return;
+      FILM = null;
+      renderer.setScissorTest(false); renderer.shadowMap.autoUpdate = true;
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      turn.rotation.y = rad(S.turn); lastTurn = -1;
+      PM.top.map = platT;
+      quiet();
+      setFocus(FOCUS_K, false);
+      LIVE.last = null; LIVE.lastTau = null;
+      size(); poke();
+    }
+  };
+  return F;
+}
+return {show, hide, film, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
 }
 })();

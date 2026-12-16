@@ -766,16 +766,17 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 <div class="sheet" id="videoSheet" hidden>
   <div class="sheet-bar"><div class="gut"><button class="icon" data-close aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><h2>Vídeo com baterista</h2><button class="btn primary" id="genVid">Gerar MP4</button></div></div>
   <div class="gut"><div class="sheet-body">
-    <div class="vd-stage"><canvas id="vdCanvas" width="1280" height="720" aria-label="Prévia do vídeo: baterista, kit visto de cima e partitura"></canvas><button class="vd-play" id="vdPlay" aria-label="Ver prévia">▶</button><div class="vd-load" id="vdLoad" hidden>Carregando o baterista…</div></div>
+    <div class="vd-stage"><canvas id="vdCanvas" width="1280" height="720" aria-label="Prévia do vídeo: baterista 3D, kit visto de cima e partitura"></canvas><button class="vd-play" id="vdPlay" aria-label="Ver prévia">▶</button><div class="vd-load" id="vdLoad" hidden>Montando o baterista 3D…</div></div>
     <div class="vd-keys"><span><i style="background:#ff7a1a"></i>Mão direita</span><span><i style="background:#2ec5ff"></i>Mão esquerda</span><span><i style="background:#b78cff"></i>Pé</span><span><i style="background:#3ddc84"></i>Sem manulação</span></div>
-    <p class="hint">O baterista dos seus vídeos toca no andamento, com troca de câmera no tempo. Ele é ilustrativo: as notas exatas aparecem na partitura, com o cursor, e no kit visto de cima, que acende cada peça na hora certa com a cor da mão.</p>
+    <p class="hint">O baterista 3D toca as notas da partitura no andamento: as mesmas mãos (D/E), acentos, toques e notas fantasma, o aro, o bumbo e o pé do chimbal. A câmera troca no tempo, e o kit visto de cima acende cada peça na hora certa com a cor da mão.</p>
     <div class="group"><h3>Como gerar</h3>
       <div class="field"><label for="vdKit">Timbre da bateria</label><select id="vdKit"></select></div>
+      <div class="field"><label for="vdFoco">Peças no vídeo<small>Com uma peça só, a câmera fica perto das mãos ou dos pés</small></label><select id="vdFoco"></select></div>
       <div class="field"><label for="vdBpm">Andamento (BPM)</label><input type="number" id="vdBpm" min="20" max="300" inputmode="numeric"></div>
       <div class="field"><label for="vdReps">Tocar a partitura</label><select id="vdReps"><option value="1">1 vez</option><option value="2">2 vezes</option><option value="4">4 vezes</option></select></div>
       <div class="field"><label for="vdCount">Contagem de um compasso antes<small>O baterista aparece parado enquanto conta</small></label><input type="checkbox" id="vdCount"></div>
       <div class="field"><label for="vdMetro">Metrônomo junto</label><input type="checkbox" id="vdMetro"></div>
-      <div class="field"><label for="vdCut">Troca de câmera</label><select id="vdCut"><option value="auto">Automática, no tempo</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só câmeras de frente</option></select></div>
+      <div class="field"><label for="vdCut">Troca de câmera</label><select id="vdCut"><option value="auto">Automática, no tempo</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só de frente</option><option value="hands">Perto das mãos</option><option value="fixed">Câmera fixa</option></select></div>
       <div class="field"><label for="vdHuman">Variação humana<small>Pequenas diferenças de tempo e força</small></label><input type="checkbox" id="vdHuman"></div>
       <div class="field"><label for="vdRoom">Ambiência de sala</label><input type="checkbox" id="vdRoom"></div>
     </div>
@@ -786,7 +787,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="field"><video id="vdOut" controls playsinline preload="metadata"></video></div>
       <div class="field"><label id="vdInfo"></label><button class="btn primary" id="sendVid">Enviar vídeo</button></div>
     </div>
-    <p class="hint">Vídeo em 1280×720 (16:9), feito no próprio aparelho: nada é enviado para a internet. A primeira vez baixa os vídeos do baterista (cerca de 10 MB).</p>
+    <p class="hint">Vídeo em 1280×720 (16:9), feito no próprio aparelho: nada é enviado para a internet.</p>
   </div></div>
 </div>
 
@@ -2128,8 +2129,12 @@ async function openB3() {
     try { if (!window.THREE) await loadScript('three.min.js'); if (!window.Bateria3D) await loadScript('bateria3d.js'); }
     catch (e) { msg('Não foi possível carregar a bateria 3D. Confira a internet e tente de novo.'); return; }
   }
-  Bateria3D.open({ host: $('#desk'), btn: $('#b3Btn'), player: Player, play: startPlayback, stop: stopPlayback,
-    preview: inst => previewInst(inst), loops: () => !!(S.practice || (S.score.playback && S.score.playback.loop)), dyn: DYN_MUL });
+  Bateria3D.open(b3cfg());
+}
+// ligação da Bateria 3D com o app (o vídeo MP4 usa o mesmo baterista)
+function b3cfg() {
+  return { host: $('#desk'), btn: $('#b3Btn'), player: Player, play: startPlayback, stop: stopPlayback,
+    preview: inst => previewInst(inst), loops: () => !!(S.practice || (S.score.playback && S.score.playback.loop)), dyn: DYN_MUL };
 }
 
 async function startPlayback() {
@@ -5250,36 +5255,21 @@ Store.init().then(list => {
 
 /* ================= Vídeo com baterista (MP4) ================= */
 /* Bateria Score — Vídeo com baterista (MP4)
-   Cena 1280×720: o baterista dos vídeos (troca de câmera no tempo), o kit visto de cima acendendo
-   cada nota com a cor da mão e a partitura com cursor. O MP4 é feito no próprio aparelho:
-   WebCodecs (H.264 + AAC, ou MP3 dentro do MP4) e um gravador de MP4 próprio, sem bibliotecas.
-   Se o aparelho não tiver WebCodecs, grava em tempo real com MediaRecorder. */
+   Cena 1280×720: o baterista 3D tocando a partitura (as mesmas notas, mãos, acentos, toques, aro e pés),
+   com troca de câmera no tempo; o kit 3D visto de cima acendendo cada nota com a cor da mão; e a partitura
+   com cursor. O MP4 é feito no próprio aparelho: WebCodecs (H.264 + AAC, ou MP3 dentro do MP4) e um
+   gravador de MP4 próprio, sem bibliotecas. Sem WebCodecs, grava em tempo real com MediaRecorder. */
 (function () {
 'use strict';
 const W = 1280, H = 720, FPS = 30, LEAD = 0.15, TAIL = 2.2;
-const FW = 800, FH = 450;                                   // vídeo do baterista (canto superior esquerdo)
-const MX = 800, MW = 480, MH = 450;                         // painel do kit visto de cima
-const PX0 = 262, PY0 = 96, PK = 480 / 868, PLATE_Y = 44, PLATE_H = Math.round(514 * PK);
+const FW = 800, FH = 450;                                   // baterista 3D (canto superior esquerdo)
+const MX = 800, MW = 480, MH = 450;                         // kit 3D visto de cima
+const PLATE_Y = 40, PLATE_H = 340;                          // faixa da vista de cima dentro do painel
 const PAP = { x: 16, y: 462, w: 1248, h: 246, pad: 14 };
 const COL = { R: '#ff7a1a', L: '#2ec5ff', F: '#b78cff', N: '#3ddc84' };
 const RGB = { R: [255, 122, 26], L: [46, 197, 255], F: [183, 140, 255], N: [61, 220, 132] };
-const CAMS = [
-  { f: 'cam-frente', d: 5.125, front: 1 }, { f: 'cam-perto', d: 5.125, front: 1 }, { f: 'cam-lado', d: 5.125 },
-  { f: 'cam-frente-longa', d: 15.04, front: 1 }, { f: 'cam-alta', d: 5.125 }, { f: 'cam-ombro', d: 5.125 },
-  { f: 'cam-media', d: 5.125, front: 1 }, { f: 'cam-lado-perto', d: 5.125 }, { f: 'cam-volta', d: 15.04 }
-];
-const ASSET = { plate: 'videos/kit-cima.jpg', still: 'videos/baterista.jpg' };
-
-// peças da foto de cima (coordenadas da foto original 1344×768)
-const pc = (x, y, r, kind, ry) => ({ x: MX + (x - PX0) * PK, y: PLATE_Y + (y - PY0) * PK, r: r * PK, ry: (ry || r) * PK, kind });
-const PIECES = {
-  hh: pc(362, 413, 84, 'cym'), crash: pc(442, 226, 112, 'cym'), cr2: pc(912, 230, 122, 'cym'), ride: pc(1015, 395, 100, 'cym'),
-  bell: pc(1015, 395, 30, 'bell'), tom1: pc(598, 258, 66, 'drum'), tom2: pc(752, 258, 66, 'drum'), snare: pc(551, 430, 84, 'drum'),
-  floor: pc(868, 445, 87, 'drum'), kick: pc(672, 138, 128, 'shell', 44), kped: pc(688, 425, 30, 'pedal', 46), hped: pc(430, 525, 34, 'pedal', 64)
-};
-const WHERE = { hiHat: 'hh', hiHatOpen: 'hh', hiHatHalf: 'hh', hiHatPedal: 'hped', ride: 'ride', rideBell: 'bell', crash: 'crash',
-  splash: 'cr2', china: 'cr2', tom1: 'tom1', tom2: 'tom2', snare: 'snare', rimshot: 'snare', crossStick: 'snare', floorTom: 'floor', bass: 'kick' };
 const TAU = { cym: 0.3, bell: 0.22, drum: 0.13, shell: 0.14, pedal: 0.12, chip: 0.16 };
+const RANK = { shell: 0, pedal: 1, drum: 2, cym: 3, bell: 4 };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
 const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${clamp(a, 0, 1).toFixed(3)})`;
@@ -5292,6 +5282,7 @@ function makePlan(score, o) {
   if (!tl.items.length) throw new Error('vazio');
   const total = LEAD + tl.total + TAIL;
   if (total > 480) throw new Error('longo');
+  const film = o.film(tl);   // o baterista 3D já com as notas desta partitura
   // notas -> luzes
   const hits = [], chips = [], used = {};
   let dyn = 0.9;
@@ -5303,7 +5294,7 @@ function makePlan(score, o) {
     const stk = e.sticking === 'R' || e.sticking === 'L' ? e.sticking : null;
     for (const n of e.notes) {
       if (it.skip.includes(n.inst) || !INST[n.inst]) continue;
-      const foot = isFoot(n.inst), key = WHERE[n.inst] || ('x:' + n.inst);
+      const foot = isFoot(n.inst), key = film.where(n.inst) || ('x:' + n.inst);
       if (key.startsWith('x:') && !chips.includes(n.inst)) chips.push(n.inst);
       const h = { t: LEAD + it.t, inst: n.inst, key, vel: n.ghost ? 0.3 : clamp(base * dyn, 0.35, 1.25), stk: foot ? null : stk, foot,
         acc: e.accent !== 'none' && !n.ghost, ghost: !!n.ghost, open: n.inst === 'hiHatOpen' || n.inst === 'hiHatHalf' };
@@ -5333,14 +5324,14 @@ function makePlan(score, o) {
   tl.items.forEach(it => { if (it.st === 'up') { const oc = occ.find(x => x.m === it.ref.m && it.t >= x.t0 - 1e-6 && it.t < x.t1 - 1e-6); if (oc) oc.up.push(it); } });
   occ.forEach(x => { x.t1 = Math.max(x.t1, ...x.items.map(i => i.t + i.d)); });
   const counts = tl.clicks.filter(c => c.count).map((c, i) => ({ t: LEAD + c.t, n: i + 1 }));
-  const rate = clamp(o.bpm / 105, 0.7, 1.3);
-  const segs = planCuts(occ, tl, o.cut, rate, score.id || score.title || 'x');
-  return { tl, total, hits, chips, used, occ, counts, rate, segs, bpm: o.bpm, score, footStart: LEAD + tl.start, musicEnd: LEAD + tl.total };
+  const segs = planCuts(occ, tl, o.cut, film.shots);
+  return { tl, total, hits, chips, used, occ, counts, segs, film, shapes: film.shapes, bpm: o.bpm, score, footStart: LEAD + tl.start, musicEnd: LEAD + tl.total };
 }
-function rng(seed) { let h = 2166136261; for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
-function planCuts(occ, tl, mode, rate, seed) {
+// trechos de câmera: troca no começo de um compasso (automática: a cada ~2 s; ou a cada 1 ou 2 compassos)
+function planCuts(occ, tl, mode, nShots) {
   const start = LEAD + tl.start, end = LEAD + tl.total + TAIL;
-  let bars = occ.map(x => LEAD + x.t0).filter(t => t > start + 0.05 && t < end - 0.3);
+  if (mode === 'fixed' || nShots < 2) return [{ t0: 0, t1: end, shot: 0 }];
+  const bars = occ.map(x => LEAD + x.t0).filter(t => t > start + 0.05 && t < end - 0.3);
   const groups = []; let g0 = start, nb = 0;
   const want = mode === '1' ? 1 : mode === '2' ? 2 : 0;
   for (const b of bars) {
@@ -5349,14 +5340,13 @@ function planCuts(occ, tl, mode, rate, seed) {
   }
   groups.push([g0, end]);
   if (groups.length > 1 && groups[groups.length - 1][1] - groups[groups.length - 1][0] < 1.2) { const l = groups.pop(); groups[groups.length - 1][1] = l[1]; }
-  const maxL = (5.125 - 0.12) / rate - 0.05, out = [];
-  for (const [a, b] of groups) { const n = Math.ceil((b - a) / maxL - 1e-9); for (let k = 0; k < n; k++) out.push([a + (b - a) * k / n, a + (b - a) * (k + 1) / n]); }
-  const cams = mode === 'front' ? CAMS.filter(c => c.front) : CAMS;
-  const rnd = rng(seed);
-  return out.map(([t0, t1], k) => {
-    const cam = cams[k % cams.length], span = (t1 - t0) * rate, room = Math.max(0, cam.d - 0.1 - span);
-    return { t0, t1, cam: cam.f, src: k === 0 ? 0.04 : 0.04 + rnd() * room, d: cam.d };
-  });
+  const out = [];
+  for (const [a, b] of groups) { const n = Math.ceil((b - a) / 7 - 1e-9); for (let k = 0; k < n; k++) out.push([a + (b - a) * k / n, a + (b - a) * (k + 1) / n]); }
+  const segs = [], intro = start > 0.05;
+  if (intro) segs.push({ t0: 0, t1: start, shot: 0 });
+  else out[0][0] = 0;
+  out.forEach(([t0, t1], k) => segs.push({ t0, t1, shot: (k + (intro ? 1 : 0)) % nShots }));
+  return segs;
 }
 
 /* ================= Partitura em linhas (cache) ================= */
@@ -5384,16 +5374,18 @@ function lmIn(row, m, st) {
 }
 
 /* ================= Desenho de um quadro ================= */
-function Scene(canvas, plan, sheet, imgs) {
+// src: a tela do baterista 3D (à esquerda a câmera principal, à direita a vista de cima, na mesma posição do vídeo)
+function Scene(canvas, plan, sheet) {
   const ctx = canvas.getContext('2d');
   const css = getComputedStyle(document.documentElement);
   const UI = (css.getPropertyValue('--ui') || 'system-ui, sans-serif').trim(), DISP = (css.getPropertyValue('--display') || UI).trim();
-  const fcv = document.createElement('canvas'); fcv.width = FW; fcv.height = FH;
-  const fctx = fcv.getContext('2d');
-  { const iw = imgs.still.naturalWidth, ih = imgs.still.naturalHeight, k = Math.max(FW / iw, FH / ih); fctx.drawImage(imgs.still, (FW - iw * k) / 2, (FH - ih * k) / 2, iw * k, ih * k); }
   const sc = plan.score, nBars = sc.measures.length, barNo = typeof barNumbers === 'function' ? barNumbers(sc) : null;
   const stkLabel = s => stickTxt(sc.sticking, s);
   const title = (sc.title || '').trim(), author = (sc.author || '').trim();
+  // contorno das peças vistas de cima, já na posição do quadro
+  const P3 = {};
+  Object.entries(plan.shapes || {}).forEach(([k, s]) => { P3[k] = { pts: s.pts.map(([x, y]) => [x + MX, y + PLATE_Y]), x: s.x + MX, y: s.y + PLATE_Y, r: s.r, kind: s.kind }; });
+  const order = Object.keys(P3).sort((a, b) => RANK[P3[a].kind] - RANK[P3[b].kind]);
   // trocas de linha da partitura (para rolar)
   const rowChanges = []; plan.occ.forEach(x => { const r = sheet.rowOf[x.m]; if (r != null && (!rowChanges.length || rowChanges[rowChanges.length - 1].r !== r)) rowChanges.push({ t: LEAD + x.t0, r }); });
   function occAt(mt) { let lo = 0, hi = plan.occ.length - 1, k = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (plan.occ[mid].t0 <= mt + 1e-6) { k = mid; lo = mid + 1; } else hi = mid - 1; } return k >= 0 && mt < plan.occ[k].t1 + 1e-6 ? plan.occ[k] : null; }
@@ -5410,7 +5402,7 @@ function Scene(canvas, plan, sheet, imgs) {
     let lo = 0, hi = hs.length; const from = t - 1.4;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (hs[mid].t < from) lo = mid + 1; else hi = mid; }
     for (let i = lo; i < hs.length && hs[i].t <= t + 1e-4; i++) {
-      const h = hs[i], kind = h.key.startsWith('x:') ? 'chip' : PIECES[h.key].kind, dt = t - h.t;
+      const h = hs[i], kind = h.key.startsWith('x:') || !P3[h.key] ? 'chip' : P3[h.key].kind, dt = t - h.t;
       const a = Math.min(1, h.vel) * Math.exp(-dt / (h.open ? 0.55 : TAU[kind]));
       const cur = L[h.key];   // a nota mais nova manda na cor; o brilho é o maior entre as que ainda soam
       L[h.key] = { a: Math.max(a, cur ? cur.a : 0), t: h.t, hand: handOf(h), acc: h.acc && dt < 0.35 ? dt : cur && cur.acc >= 0 && !h.acc ? cur.acc : -1, inst: h.inst, stk: h.stk, ghost: h.ghost && !(cur && cur.a > a), open: h.open };
@@ -5419,21 +5411,14 @@ function Scene(canvas, plan, sheet, imgs) {
   }
   function text(t, font, x, y, color, align, base) { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.textBaseline = base || 'alphabetic'; ctx.fillText(t, x, y); }
   function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
-  function cover(img, x, y, w, h, z, cx, cy) {
-    const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height;
-    const s = Math.max(w / iw, h / ih) * (z || 1), dw = iw * s, dh = ih * s;
-    ctx.drawImage(img, x + (w - dw) * (cx == null ? 0.5 : cx), y + (h - dh) * (cy == null ? 0.5 : cy), dw, dh);
-  }
 
   function drawFootage(vt, src) {
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, FW, FH); ctx.clip();
     ctx.fillStyle = '#07080a'; ctx.fillRect(0, 0, FW, FH);
-    const stillZ = 1 + 0.035 * clamp(vt / Math.max(1, plan.footStart), 0, 1);
-    if (vt < plan.footStart || !src) cover(imgs.still, 0, 0, FW, FH, stillZ, 0.5, 0.42);
-    else ctx.drawImage(src, 0, 0, FW, FH);
-    // final: volta para a foto
+    if (src) ctx.drawImage(src, 0, 0, FW, FH, 0, 0, FW, FH);
+    // final: escurece um pouco e mostra o título de novo
     const fadeA = clamp((vt - (plan.total - 1.3)) / 0.7, 0, 1);
-    if (fadeA > 0) { ctx.globalAlpha = fadeA; cover(imgs.still, 0, 0, FW, FH, 1.035, 0.5, 0.42); ctx.globalAlpha = 1; }
+    if (fadeA > 0) { ctx.fillStyle = `rgba(7,8,10,${(0.45 * fadeA).toFixed(3)})`; ctx.fillRect(0, 0, FW, FH); }
     // vinheta suave
     const g = ctx.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, FW, 150);
@@ -5458,82 +5443,82 @@ function Scene(canvas, plan, sheet, imgs) {
     ctx.restore();
   }
 
-  function drawMap(vt) {
+  function plate(src) { if (src) ctx.drawImage(src, MX, PLATE_Y, MW, PLATE_H, MX, PLATE_Y, MW, PLATE_H); }
+  function drawMap(vt, src) {
     ctx.fillStyle = '#121419'; ctx.fillRect(MX, 0, MW, MH);
     const mt = vt - LEAD, oc = occAt(mt);
     const bar = oc ? (barNo ? barNo[oc.m] : oc.m + 1) : (vt < plan.footStart ? 0 : null);
-    text(bar ? `Compasso ${bar} de ${barNo ? barNo[nBars - 1] + barsOf(sc.measures[nBars - 1]) - 1 : nBars}` : 'Vista de cima', `600 16px ${UI}`, MX + 18, 28, '#e3e8ef');
-    text(`${plan.bpm} BPM`, `700 16px ${UI}`, MX + MW - 18, 28, '#e3e8ef', 'right');
-    ctx.drawImage(imgs.plate, MX, PLATE_Y, MW, PLATE_H);
+    text(bar ? `Compasso ${bar} de ${barNo ? barNo[nBars - 1] + barsOf(sc.measures[nBars - 1]) - 1 : nBars}` : 'Vista de cima', `600 16px ${UI}`, MX + 18, 27, '#e3e8ef');
+    text(`${plan.bpm} BPM`, `700 16px ${UI}`, MX + MW - 18, 27, '#e3e8ef', 'right');
+    ctx.save(); rr(MX + 8, PLATE_Y, MW - 16, PLATE_H, 10); ctx.clip();
+    plate(src);
     ctx.fillStyle = 'rgba(8,9,12,.42)'; ctx.fillRect(MX, PLATE_Y, MW, PLATE_H);   // kit apagado; a peça tocada acende
-    const L = lights(vt); if (L.kick) L.kped = L.kick;
-    const order = ['kick', 'kped', 'hped', 'snare', 'tom1', 'tom2', 'floor', 'hh', 'crash', 'cr2', 'ride', 'bell'];
-    for (const k of order) { const l = L[k]; if (l && l.a > 0.012) light(PIECES[k], l, vt); }
-    for (const k of order) { const l = L[k]; if (l && l.a > 0.12 && k !== 'kped') label(PIECES[k], l); }
-    // peças que não estão na foto
-    let y = PLATE_Y + PLATE_H + 14;
+    const L = lights(vt); if (L.bumbo && P3.pedal) L.pedal = L.bumbo;
+    for (const k of order) { const l = L[k]; if (l && l.a > 0.012) light(P3[k], l, src); }
+    for (const k of order) { const l = L[k]; if (l && l.a > 0.12 && k !== 'pedal') label(P3[k], l, k); }
+    ctx.restore();
+    // peças que não estão no kit (ou fora do foco escolhido), sobre a parte de baixo da vista de cima
     if (plan.chips.length) {
-      ctx.font = `600 14px ${UI}`;
-      const ws = plan.chips.map(i => ctx.measureText(INST[i].short).width + 26), tot = ws.reduce((a, b) => a + b, 0) + 8 * (ws.length - 1);
-      let x = MX + Math.max(14, (MW - tot) / 2);
-      plan.chips.forEach((inst, i) => {
-        const l = L['x:' + inst], a = l ? l.a : 0, c = RGB[l ? l.hand : 'N'];
-        rr(x, y, ws[i], 30, 15); ctx.fillStyle = a > 0.02 ? rgba(c, 0.25 + 0.6 * a) : 'rgba(255,255,255,.07)'; ctx.fill();
-        ctx.lineWidth = 1.5; ctx.strokeStyle = a > 0.02 ? rgba(c, 0.9) : 'rgba(255,255,255,.18)'; ctx.stroke();
-        text(INST[inst].short, `600 14px ${UI}`, x + ws[i] / 2, y + 20, a > 0.3 ? '#10131a' : '#d9dee6', 'center');
-        x += ws[i] + 8;
+      ctx.font = `600 13px ${UI}`;
+      const ws = plan.chips.map(i => ctx.measureText(INST[i].short).width + 22), rows = [[]]; let acc = 0;
+      ws.forEach((w, i) => { if (acc && acc + w > MW - 28) { rows.push([]); acc = 0; } rows[rows.length - 1].push(i); acc += w + 6; });
+      rows.forEach((row, r) => {
+        const y = PLATE_Y + PLATE_H - 34 - (rows.length - 1 - r) * 31, tot = row.reduce((a, i) => a + ws[i], 0) + 6 * (row.length - 1);
+        let x = MX + (MW - tot) / 2;
+        row.forEach(i => {
+          const inst = plan.chips[i], l = L['x:' + inst], a = l ? l.a : 0, c = RGB[l ? l.hand : 'N'];
+          rr(x, y, ws[i], 26, 13); ctx.fillStyle = 'rgba(14,16,20,.84)'; ctx.fill(); if (a > 0.02) { ctx.fillStyle = rgba(c, 0.25 + 0.6 * a); ctx.fill(); }
+          ctx.lineWidth = 1.5; ctx.strokeStyle = a > 0.02 ? rgba(c, 0.9) : 'rgba(255,255,255,.2)'; ctx.stroke();
+          text(INST[inst].short, `600 13px ${UI}`, x + ws[i] / 2, y + 18, a > 0.3 ? '#10131a' : '#d9dee6', 'center');
+          x += ws[i] + 6;
+        });
       });
-      y += 42;
     }
     // legenda das cores
     const leg = [['R', 'Mão direita'], ['L', 'Mão esquerda'], ['N', 'Sem manulação'], ['F', 'Pé']].filter(([k]) => plan.used[k]);
     ctx.font = `500 14px ${UI}`;
     const lw = leg.map(([, s]) => ctx.measureText(s).width + 22), lines = [[]]; let acc = 0;
     leg.forEach((it, i) => { if (acc && acc + lw[i] > MW - 28) { lines.push([]); acc = 0; } lines[lines.length - 1].push(i); acc += lw[i] + 16; });
-    let ly = Math.max(y + 18, MH - 14 - 24 * (lines.length - 1));
+    let ly = MH - 18 - 22 * (lines.length - 1);
     for (const ln of lines) {
       const tot = ln.reduce((a, i) => a + lw[i], 0) + 16 * (ln.length - 1); let lx = MX + (MW - tot) / 2;
       ln.forEach(i => { const [k, s] = leg[i]; ctx.fillStyle = COL[k]; ctx.beginPath(); ctx.arc(lx + 7, ly - 5, 6.5, 0, Math.PI * 2); ctx.fill(); text(s, `500 14px ${UI}`, lx + 19, ly, '#c9d0da'); lx += lw[i] + 16; });
-      ly += 24;
+      ly += 22;
     }
   }
-  function shape(p, grow) { ctx.beginPath(); if (p.kind === 'shell' || p.kind === 'pedal') ctx.ellipse(p.x, p.y, p.r * (grow || 1), p.ry * (grow || 1), 0, 0, Math.PI * 2); else ctx.arc(p.x, p.y, p.r * (grow || 1) + 1, 0, Math.PI * 2); }
-  function light(p, l, vt) {
-    const c = RGB[l.hand], a = Math.min(1, l.a * 1.15);
-    ctx.save(); shape(p, 1.02); ctx.clip(); ctx.globalAlpha = Math.min(1, a * 1.5); ctx.drawImage(imgs.plate, MX, PLATE_Y, MW, PLATE_H); ctx.restore();
+  function shape(p, grow) {
+    const g = grow || 1; ctx.beginPath();
+    p.pts.forEach(([x, y], i) => { const X = p.x + (x - p.x) * g, Y = p.y + (y - p.y) * g; if (i) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); });
+    ctx.closePath();
+  }
+  function light(p, l, src) {
+    const c = RGB[l.hand], a = Math.min(1, l.a * 1.15), flat = p.kind === 'shell' || p.kind === 'pedal';
+    if (src) { ctx.save(); shape(p, 1.02); ctx.clip(); ctx.globalAlpha = Math.min(1, a * 1.5); plate(src); ctx.restore(); }
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
-    if (p.kind === 'shell' || p.kind === 'pedal') {
-      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.ry, 0, 0, Math.PI * 2);
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(p.r, p.ry));
-      g.addColorStop(0, rgba(c, 0.95 * a)); g.addColorStop(1, rgba(c, 0.3 * a)); ctx.fillStyle = g; ctx.fill();
-    } else {
-      const g = ctx.createRadialGradient(p.x, p.y, p.r * 0.1, p.x, p.y, p.r);
-      const inner = p.kind === 'drum' ? 0.8 : 0.62, outer = p.kind === 'drum' ? 0.42 : 0.26;
-      g.addColorStop(0, rgba(c, inner * a)); g.addColorStop(1, rgba(c, outer * a));
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
-      if (l.open) { ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.strokeStyle = rgba(c, 0.9 * a); ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.72, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
-    }
+    const g = ctx.createRadialGradient(p.x, p.y, flat ? 0 : p.r * 0.1, p.x, p.y, p.r * (flat ? 1.3 : 1.05));
+    const inner = flat ? 0.95 : p.kind === 'drum' ? 0.8 : 0.62, outer = flat ? 0.3 : p.kind === 'drum' ? 0.42 : 0.26;
+    g.addColorStop(0, rgba(c, inner * a)); g.addColorStop(1, rgba(c, outer * a));
+    shape(p); ctx.fillStyle = g; ctx.fill();
+    if (l.open) { ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.strokeStyle = rgba(c, 0.9 * a); shape(p, 0.72); ctx.stroke(); ctx.setLineDash([]); }
     ctx.globalCompositeOperation = 'source-over';
     ctx.lineWidth = l.ghost ? 2 : 3.5; ctx.strokeStyle = rgba(c, Math.min(1, 1.2 * a));
     ctx.shadowColor = rgba(c, a); ctx.shadowBlur = 22 * a;
     shape(p); ctx.stroke(); ctx.shadowBlur = 0;
     if (l.acc >= 0 && l.acc < 0.35) {   // acento: anel que se abre
       const q = l.acc / 0.35; ctx.lineWidth = 3 * (1 - q) + 1; ctx.strokeStyle = rgba(c, 0.95 * (1 - q));
-      ctx.beginPath();
-      if (p.kind === 'shell' || p.kind === 'pedal') ctx.ellipse(p.x, p.y, p.r * (1 + 0.3 * q), p.ry * (1 + 0.3 * q), 0, 0, Math.PI * 2); else ctx.arc(p.x, p.y, p.r * (1 + 0.32 * q) + 2, 0, Math.PI * 2);
-      ctx.stroke();
+      shape(p, 1 + 0.3 * q + 2 / Math.max(8, p.r)); ctx.stroke();
     }
     ctx.restore();
   }
-  function label(p, l) {
-    const name = p === PIECES.kick ? 'Bumbo' : INST[l.inst] ? INST[l.inst].short : '';
-    const stk = l.stk ? stkLabel(l.stk) : '';
+  function label(p, l, k) {
+    const name = k === 'bumbo' ? 'Bumbo' : INST[l.inst] ? INST[l.inst].short : '';
+    const stk = l.stk ? stkLabel(l.stk) : '', round = p.kind !== 'shell';
     ctx.save(); ctx.globalAlpha = clamp(l.a * 1.6, 0, 1);
     ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 6;
-    if (stk && p.kind !== 'shell') text(stk, `800 ${Math.round(clamp(p.r * 0.62, 16, 26))}px ${DISP}`, p.x, p.y + 1, '#ffffff', 'center', 'middle');
-    const ly = p.kind === 'shell' ? p.y + 4 : p.y + (stk ? Math.min(p.r * 0.62, 22) : 0);
-    text(name, `700 13px ${UI}`, p.x, ly + (stk && p.kind !== 'shell' ? 4 : 0), '#ffffff', 'center', stk && p.kind !== 'shell' ? 'top' : 'middle');
+    if (stk && round) text(stk, `800 ${Math.round(clamp(p.r * 0.62, 16, 26))}px ${DISP}`, p.x, p.y + 1, '#ffffff', 'center', 'middle');
+    const ly = !round ? p.y + 4 : p.y + (stk ? Math.min(p.r * 0.62, 22) : 0);
+    text(name, `700 13px ${UI}`, p.x, ly + (stk && round ? 4 : 0), '#ffffff', 'center', stk && round ? 'top' : 'middle');
     ctx.restore();
   }
 
@@ -5569,131 +5554,35 @@ function Scene(canvas, plan, sheet, imgs) {
   }
 
   return {
-    ctx, fcv, fctx,
-    draw(vt, src) { drawFootage(vt, src); drawMap(vt); drawPaper(vt); },
-    segAt(vt) { const s = plan.segs; if (vt < plan.footStart) return null; let lo = 0, hi = s.length - 1, k = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (s[m].t0 <= vt) { k = m; lo = m + 1; } else hi = m - 1; } return s[k]; }
+    ctx,
+    draw(vt, src) { drawFootage(vt, src); drawMap(vt, src); drawPaper(vt); },
+    segAt(vt) { const s = plan.segs; let lo = 0, hi = s.length - 1, k = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (s[m].t0 <= vt) { k = m; lo = m + 1; } else hi = m - 1; } return s[k]; }
   };
 }
 
-/* ================= Vídeos do baterista ================= */
-const Pool = { urls: {}, players: [], imgs: null, host: null, loading: null, ready: false };
-async function fetchBytes(url, onBytes) {
-  let res = null;
-  try { const c = await caches.open(CACHE_V); res = await c.match(url); if (!res) { const r = await fetch(url); if (r.ok) { try { await c.put(url, r.clone()); } catch (e) {} res = r; } } } catch (e) { res = null; }
-  if (!res) res = await fetch(url);
-  if (!res.ok) throw new Error('rede');
-  if (!res.body || !res.body.getReader) { const b = await res.blob(); onBytes && onBytes(b.size); return b; }
-  const rd = res.body.getReader(), parts = []; let n = 0;
-  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes && onBytes(value.length); }
-  return new Blob(parts, { type: url.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4' });
-}
-function loadImg(blob) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); }); }
-function player(i) {
-  if (!Pool.host) { Pool.host = document.createElement('div'); Pool.host.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:.01;pointer-events:none;z-index:-1'; document.body.appendChild(Pool.host); }
-  if (!Pool.players[i]) {
-    const v = document.createElement('video');
-    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.preload = 'auto';
-    Pool.host.appendChild(v); Pool.players[i] = v;
-  }
-  return Pool.players[i];
-}
-// troca o vídeo de um player e espera o primeiro quadro (no iPhone o vídeo só carrega depois de um play)
-async function setCam(v, cam) {
-  if (v._cam === cam && v.readyState >= 2) return;
-  v._cam = cam; v.src = Pool.urls[cam];
-  const ready = new Promise((res, rej) => {
-    const ok = () => { off(); res(); }, bad = () => { off(); rej(new Error('video')); };
-    const off = () => { v.removeEventListener('loadeddata', ok); v.removeEventListener('error', bad); };
-    v.addEventListener('loadeddata', ok); v.addEventListener('error', bad);
-  });
-  ready.catch(() => {});
-  try { await v.play(); } catch (e) {}
-  v.pause();
-  await Promise.race([ready, sleep(5000)]);
-}
-const CACHE_V = 'bs-baterista-v1';
-function loadImages() {
-  if (!Pool.imgsLoading) {
-    Pool.imgsLoading = Promise.all([fetchBytes(ASSET.plate).then(loadImg), fetchBytes(ASSET.still).then(loadImg)]).then(([plate, still]) => (Pool.imgs = { plate, still }));
-    Pool.imgsLoading.catch(() => { Pool.imgsLoading = null; });
-    try { caches.keys().then(ks => ks.filter(k => k.startsWith('bs-baterista') && k !== CACHE_V).forEach(k => caches.delete(k))).catch(() => {}); } catch (e) {}
-  }
-  return Pool.imgsLoading;
-}
-function loadAssets(onProg) {
-  if (Pool.loading) { Pool.onProg = onProg; return Pool.loading; }
-  Pool.onProg = onProg;
-  const total = 10.4e6; let got = 0;
-  const tick = n => { got += n; Pool.onProg && Pool.onProg(Math.min(0.99, got / total)); };
-  Pool.loading = (async () => {
-    await loadImages();
-    for (const c of CAMS) {
-      if (Pool.urls[c.f]) continue;
-      const b = await fetchBytes('videos/' + c.f + '.mp4', tick);
-      Pool.urls[c.f] = URL.createObjectURL(b.type ? b : new Blob([b], { type: 'video/mp4' }));
-    }
-    await setCam(player(0), CAMS[0].f);
-    Pool.ready = true;
-    Pool.onProg && Pool.onProg(1);
-    return Pool;
+/* ================= Baterista 3D ================= */
+// o mesmo baterista da Bateria 3D (bateria3d.js), carregado só quando precisa
+const G = { loading: null, ready: false, list: null, def: 'kit' };
+const cfg3 = () => b3cfg();
+function load3D() {
+  if (G.loading) return G.loading;
+  try { caches.keys().then(ks => ks.filter(k => k.startsWith('bs-baterista')).forEach(k => caches.delete(k))).catch(() => {}); } catch (e) {}
+  G.loading = (async () => {
+    if (!window.THREE) await loadScript('three.min.js');
+    if (!window.Bateria3D) await loadScript('bateria3d.js');
+    if (!window.Bateria3D || !window.Bateria3D.film) throw new Error('versao');
+    G.list = Bateria3D.focusList(cfg3());
+    G.def = Bateria3D.focusKey(cfg3());
+    G.ready = true;
+    return G;
   })();
-  Pool.loading.catch(() => { Pool.loading = null; });
-  return Pool.loading;
+  G.loading.catch(() => { G.loading = null; });
+  return G.loading;
 }
-function seek(v, t) {
-  return new Promise(res => {
-    if (Math.abs(v.currentTime - t) < 0.002 && !v.seeking && v.readyState >= 2) return res();
-    let done = false;
-    const fin = () => { if (done) return; done = true; v.removeEventListener('seeked', fin); clearTimeout(to); res(); };
-    const to = setTimeout(fin, 3000);
-    v.addEventListener('seeked', fin);
-    v.currentTime = t;
-  });
-}
-// quadro exato do vídeo (para o MP4)
-function Offline(plan, scene) {
-  let last = ''; const v = player(0);
-  return async function (vt) {
-    const s = scene.segAt(vt); if (!s) return null;
-    const fi = Math.min(Math.floor((s.src + (vt - s.t0) * plan.rate) * 24), Math.floor(s.d * 24) - 1);
-    const key = s.cam + ':' + fi;
-    if (key !== last) {
-      await setCam(v, s.cam);
-      await seek(v, (fi + 0.5) / 24);
-      scene.fctx.drawImage(v, 0, 0, FW, FH); last = key;
-    }
-    return scene.fcv;
-  };
-}
-// vídeo tocando ao vivo (prévia e gravação em tempo real)
-function Live(plan, scene) {   // dois players: um toca, o outro já espera o próximo trecho
-  const A = player(0), B = player(1);
-  let cur = null, curV = null, started = false;
-  const load = (v, cam, then) => { v._busy = true; setCam(v, cam).then(then, () => {}).finally(() => { v._busy = false; }); };
-  return {
-    frame(vt) {
-      const s = scene.segAt(vt); if (!s) return null;
-      const want = s.src + (vt - s.t0) * plan.rate;
-      if (s !== cur) {
-        const prev = curV, other = prev === A ? B : A;
-        curV = other._cam === s.cam ? other : prev && prev._cam === s.cam ? prev : other;
-        if (prev && prev !== curV) prev.pause();
-        cur = s; started = false;
-        if (curV._cam !== s.cam) load(curV, s.cam);
-        const nx = plan.segs[plan.segs.indexOf(s) + 1], spare = curV === A ? B : A;
-        if (nx && spare._cam !== nx.cam) load(spare, nx.cam, () => { spare.currentTime = nx.src; });
-        else if (nx) { spare.pause(); spare.currentTime = nx.src; }
-      }
-      const v = curV;
-      if (!v._busy && v._cam === s.cam) {
-        if (!started) { if (Math.abs(v.currentTime - want) > 0.06) v.currentTime = want; v.playbackRate = plan.rate; v.play().catch(() => {}); started = true; }
-        else if (Math.abs(v.currentTime - want) > 0.3 && !v.seeking) v.currentTime = want;
-        if (v.readyState >= 2) scene.fctx.drawImage(v, 0, 0, FW, FH);
-      }
-      return scene.fcv;
-    },
-    stop() { A.pause(); B.pause(); cur = null; curV = null; }
-  };
+// quadro do baterista no instante vt do vídeo (câmera do trecho, com uma deriva lenta)
+function frame3d(plan, scene, vt) {
+  const s = scene.segAt(vt);
+  return plan.film.frame(vt - LEAD, s.shot, (vt - s.t0) / Math.max(0.01, s.t1 - s.t0));
 }
 
 /* ================= MP4 (gravador próprio) ================= */
@@ -5830,7 +5719,7 @@ async function videoConfig() {
   return null;
 }
 async function renderMp4(plan, sheet, canvas, onProg, isCancelled) {
-  const scene = Scene(canvas, plan, sheet, Pool.imgs);
+  const scene = Scene(canvas, plan, sheet);
   onProg('Gravando o som da bateria…', 0.02);
   const { buffer } = await renderAudio(plan.score, plan.audioOpts);
   const cfg = await videoConfig();
@@ -5840,12 +5729,12 @@ async function renderMp4(plan, sheet, canvas, onProg, isCancelled) {
   const chunks = []; let avcC = null, err = null;
   const enc = new VideoEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); chunks.push({ d, ts: c.timestamp, key: c.type === 'key' }); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !avcC) avcC = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
   enc.configure(cfg);
-  const frames = Math.ceil(buffer.duration * FPS), src = Offline(plan, scene);
+  const frames = Math.ceil(buffer.duration * FPS);
   for (let n = 0; n < frames; n++) {
     if (err) throw err;
     if (isCancelled()) { try { enc.close(); } catch (e) {} throw new Error('cancel'); }
     const vt = n / FPS;
-    scene.draw(vt, await src(vt));
+    scene.draw(vt, frame3d(plan, scene, vt));
     const fr = new VideoFrame(canvas, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
     enc.encode(fr, { keyFrame: n % (FPS * 2) === 0 }); fr.close();
     while (enc.encodeQueueSize > 4) await sleep(2);
@@ -5868,21 +5757,20 @@ async function recordRealtime(plan, scene, buffer, onProg, isCancelled) {
   const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3000000, audioBitsPerSecond: 160000 }), parts = [];
   rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
   const stopped = new Promise(r => { rec.onstop = r; });
-  const live = Live(plan, scene);
-  scene.draw(0, null);
+  scene.draw(0, frame3d(plan, scene, 0));
   rec.start(500);
   const t0 = ac.currentTime + 0.25; node.start(t0);
   await new Promise(res => {
     const step = () => {
       const vt = ac.currentTime - t0;
       if (isCancelled() || vt >= buffer.duration) { res(); return; }
-      scene.draw(Math.max(0, vt), vt > 0 ? live.frame(vt) : null);
+      const v = clamp(vt, 0, plan.total - 0.01); scene.draw(v, frame3d(plan, scene, v));
       onProg(`Filmando em tempo real… ${Math.round(100 * Math.max(0, vt) / buffer.duration)}%`, 0.08 + 0.9 * Math.max(0, vt) / buffer.duration);
       requestAnimationFrame(step);
     };
     step();
   });
-  live.stop(); try { node.stop(); } catch (e) {}
+  try { node.stop(); } catch (e) {}
   rec.stop(); await stopped;
   if (isCancelled()) throw new Error('cancel');
   const mp4 = mime.startsWith('video/mp4');
@@ -5892,23 +5780,28 @@ function canvas_captureOk(scene) { return !!scene.ctx.canvas.captureStream; }
 
 /* ================= Tela "Vídeo com baterista" ================= */
 const UI = { plan: null, sheet: null, scene: null, prev: null, busy: false, cancel: false, last: null, lastUrl: null };
+const CUTS = ['auto', '1', '2', 'front', 'hands', 'fixed'];
 const q = s => document.querySelector(s);
 function opts() {
   const sc = S.score;
   return { bpm: clamp(parseInt(q('#vdBpm').value, 10) || scoreBpm(sc), 20, 300), reps: +q('#vdReps').value || 1, countIn: q('#vdCount').checked, metro: q('#vdMetro').checked,
-    human: q('#vdHuman').checked, room: q('#vdRoom').checked, cut: q('#vdCut').value };
+    human: q('#vdHuman').checked, room: q('#vdRoom').checked, cut: q('#vdCut').value, foco: q('#vdFoco').value || G.def };
 }
 function rebuild() {
   stopPreview();
   const o = opts();
   try {
-    UI.plan = makePlan(S.score, o); UI.plan.audioOpts = o;
+    UI.plan = makePlan(S.score, { ...o, film: tl => Bateria3D.film(cfg3(), { tl, focus: o.foco, cut: o.cut, w: FW, h: FH, tw: MW, th: PLATE_H, ty: PLATE_Y }) }); UI.plan.audioOpts = o;
     UI.sheet = makeSheet(S.score);
-    if (Pool.imgs) { UI.scene = Scene(q('#vdCanvas'), UI.plan, UI.sheet, Pool.imgs); UI.scene.draw(Math.min(UI.plan.footStart + 0.6, UI.plan.total * 0.3), null); }
+    UI.scene = Scene(q('#vdCanvas'), UI.plan, UI.sheet);
+    const vt = Math.min(UI.plan.footStart + 0.6, UI.plan.total * 0.3);
+    UI.scene.draw(vt, frame3d(UI.plan, UI.scene, vt));
     setState('');
     return true;
   } catch (e) {
+    if (UI.plan && UI.plan.film) UI.plan.film.dispose();
     UI.plan = null;
+    if (window.console && e.message !== 'vazio' && e.message !== 'longo') console.error(e);
     setState(e.message === 'vazio' ? 'A partitura está vazia: escreva algumas notas primeiro.' : e.message === 'longo' ? 'Ficou longo demais para um vídeo (mais de 8 minutos). Diminua as repetições.' : 'Não consegui preparar o vídeo desta partitura.', true);
     return false;
   }
@@ -5922,45 +5815,52 @@ async function open() {
   q('#vdCount').checked = pb.countIn !== false; q('#vdMetro').checked = !!pb.metro;
   q('#vdHuman').checked = prefs.human !== false; q('#vdRoom').checked = prefs.room !== false;
   q('#vdKit').innerHTML = Object.entries(KITS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-  q('#vdKit').value = kitId(); q('#vdCut').value = ['auto', '1', '2', 'front'].includes(prefs.vdCut) ? prefs.vdCut : 'auto';
+  q('#vdKit').value = kitId(); q('#vdCut').value = CUTS.includes(prefs.vdCut) ? prefs.vdCut : 'auto';
   q('#vdProg').hidden = true; setState('');
   q('#vdResult').hidden = !UI.last || UI.last.scoreId !== sc.id || UI.last.modified !== sc.modified;
   openSheet('#videoSheet');
   const ac = audio(); if (ac) ensureKit(ac).catch(() => {});
-  const ld = q('#vdLoad'), ready = Pool.ready;
-  ld.hidden = ready; ld.textContent = 'Carregando o baterista…';
-  q('#vdPlay').disabled = !ready; q('#genVid').disabled = !ready;
-  try { await loadImages(); rebuild(); } catch (e) {}
-  if (ready) return;
+  const ld = q('#vdLoad');
+  ld.hidden = false; ld.textContent = 'Montando o baterista 3D…';
+  q('#vdPlay').disabled = true; q('#genVid').disabled = true;
   try {
-    await loadAssets(f => { ld.textContent = `Carregando o baterista… ${Math.round(f * 100)}%`; });
+    await load3D();
+    fillFocus();
+    await sleep(40);   // deixa a mensagem aparecer: o baterista leva um instante para ser montado
+    if (q('#videoSheet').hidden) return;
+    rebuild();
     ld.hidden = true; q('#vdPlay').disabled = false; q('#genVid').disabled = false;
-    if (!UI.scene) rebuild();
   } catch (e) {
-    ld.textContent = 'Não consegui baixar os vídeos do baterista. Confira a internet e abra de novo.';
+    ld.textContent = e && e.message === 'versao' ? 'Feche e abra o app de novo para atualizar o baterista 3D.' : 'Não consegui montar o baterista 3D neste aparelho. Confira a internet e abra de novo.';
   }
 }
+function fillFocus() {
+  const s = q('#vdFoco');
+  if (!s.options.length) s.innerHTML = G.list.map(f => `<option value="${f.k}">${f.n}</option>`).join('');
+  s.value = G.list.some(f => f.k === prefs.vdFoco) ? prefs.vdFoco : G.def;
+}
+function release() { stopPreview(); if (UI.plan && UI.plan.film) UI.plan.film.dispose(); UI.plan = null; UI.scene = null; }
 function stopPreview() {
   const p = UI.prev; if (!p) return; UI.prev = null;
-  cancelAnimationFrame(p.raf); p.live.stop();
+  cancelAnimationFrame(p.raf);
   try { p.bus.master.gain.setTargetAtTime(0, p.ac.currentTime, 0.02); setTimeout(() => { try { p.bus.master.disconnect(); } catch (e) {} }, 200); } catch (e) {}
   q('#vdPlay').textContent = '▶'; q('#vdPlay').setAttribute('aria-label', 'Ver prévia'); q('#vdPlay').classList.remove('on');
 }
 async function preview() {
   if (UI.prev) { stopPreview(); return; }
-  if (UI.busy || !Pool.imgs || !UI.plan) return;
+  if (UI.busy || !G.ready || !UI.plan) return;
   const ac = audio(); if (!ac) return;
   const o = UI.plan.audioOpts; setKit(q('#vdKit').value);
   q('#vdPlay').textContent = '■'; q('#vdPlay').setAttribute('aria-label', 'Parar prévia'); q('#vdPlay').classList.add('on');
   try { await Promise.race([ensureKit(ac), sleep(9000)]); } catch (e) {}
-  const scene = UI.scene, live = Live(UI.plan, scene), bus = makeBus(ac, o.room), t0 = ac.currentTime + 0.3 + LEAD;
-  scheduleAll(ac, bus.input, UI.plan.tl, t0, { human: o.human });
-  const p = UI.prev = { ac, bus, live, raf: 0 };
+  const plan = UI.plan, scene = UI.scene, bus = makeBus(ac, o.room), t0 = ac.currentTime + 0.3 + LEAD;
+  scheduleAll(ac, bus.input, plan.tl, t0, { human: o.human });
+  const p = UI.prev = { ac, bus, raf: 0 };
   const step = () => {
-    if (UI.prev !== p) return;
+    if (UI.prev !== p || UI.plan !== plan) return;
     const vt = ac.currentTime - t0 + LEAD;
-    if (vt >= UI.plan.total) { stopPreview(); scene.draw(UI.plan.total - 0.01, null); return; }
-    scene.draw(Math.max(0, vt), vt >= UI.plan.footStart ? live.frame(vt) : null);
+    if (vt >= plan.total) { stopPreview(); const e = plan.total - 0.01; scene.draw(e, frame3d(plan, scene, e)); return; }
+    const v = Math.max(0, vt); scene.draw(v, frame3d(plan, scene, v));
     p.raf = requestAnimationFrame(step);
   };
   step();
@@ -5969,7 +5869,8 @@ async function generate() {
   if (UI.busy) { UI.cancel = true; return; }
   stopPreview();
   const o = opts();
-  prefs.vdReps = o.reps; prefs.vdCut = o.cut; prefs.human = o.human; prefs.room = o.room; setKit(q('#vdKit').value); savePrefs();
+  prefs.vdReps = o.reps; prefs.vdCut = o.cut; prefs.vdFoco = o.foco; prefs.human = o.human; prefs.room = o.room; setKit(q('#vdKit').value); savePrefs();
+  try { await load3D(); } catch (e) { setState('Não consegui montar o baterista 3D neste aparelho.', true); return; }
   if (!rebuild()) return;
   UI.busy = true; UI.cancel = false; const btn = q('#genVid'); btn.textContent = 'Cancelar';
   q('#vdResult').hidden = true; q('#vdPlay').disabled = true;
@@ -5977,7 +5878,6 @@ async function generate() {
   try {
     prog('Carregando os sons da bateria…', 0.01);
     const ac = audio(); await ensureKit(ac || new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100));
-    await loadAssets(f => prog(`Carregando o baterista… ${Math.round(f * 100)}%`, 0.01));
     const r = await renderMp4(UI.plan, UI.sheet, q('#vdCanvas'), prog, () => UI.cancel);
     const name = safeTitle(S.score.title) + ` - ${o.bpm} bpm.${r.ext}`;
     UI.last = { file: new File([r.blob], name, { type: r.blob.type }), scoreId: S.score.id, modified: S.score.modified };
@@ -5992,10 +5892,11 @@ async function generate() {
   } catch (e) {
     q('#vdProg').hidden = true;
     const m = e && e.message;
-    setState(m === 'cancel' ? 'Você cancelou.' : m === 'vazio' ? 'A partitura está vazia: escreva algumas notas primeiro.' : m === 'semvideo' ? 'Este navegador não consegue gravar vídeo. No iPhone, atualize o iOS e use o Safari.' : m === 'rede' ? 'Não consegui baixar os vídeos do baterista. Confira a internet.' : 'Não foi possível gerar o vídeo neste aparelho.', m !== 'cancel');
+    setState(m === 'cancel' ? 'Você cancelou.' : m === 'vazio' ? 'A partitura está vazia: escreva algumas notas primeiro.' : m === 'semvideo' ? 'Este navegador não consegue gravar vídeo. No iPhone, atualize o iOS e use o Safari.' : 'Não foi possível gerar o vídeo neste aparelho.', m !== 'cancel');
     if (window.console) console.error(e);
   } finally {
     UI.busy = false; btn.textContent = 'Gerar MP4'; q('#vdPlay').disabled = false;
+    if (q('#videoSheet').hidden) release();
   }
 }
 async function deliver() {
@@ -6017,12 +5918,13 @@ function wire() {
   q('#vdPlay').addEventListener('click', preview);
   q('#genVid').addEventListener('click', generate);
   q('#sendVid').addEventListener('click', deliver);
-  ['#vdBpm', '#vdReps', '#vdCount', '#vdMetro', '#vdCut', '#vdHuman', '#vdRoom'].forEach(id => q(id).addEventListener('change', () => { if (!UI.busy && Pool.imgs) rebuild(); }));
+  ['#vdBpm', '#vdReps', '#vdCount', '#vdMetro', '#vdCut', '#vdFoco', '#vdHuman', '#vdRoom'].forEach(id => q(id).addEventListener('change', () => { if (!UI.busy && G.ready) rebuild(); }));
   q('#vdKit').addEventListener('change', () => { stopPreview(); setKit(q('#vdKit').value); savePrefs(); });
-  new MutationObserver(() => { if (q('#videoSheet').hidden) { stopPreview(); if (UI.busy) UI.cancel = true; } }).observe(q('#videoSheet'), { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(() => { if (q('#videoSheet').hidden) { stopPreview(); if (UI.busy) UI.cancel = true; else release(); } }).observe(q('#videoSheet'), { attributes: true, attributeFilter: ['hidden'] });
 }
-window.BSVideo = { open() { wire(); return open(); }, _test: { makePlan, makeSheet, Scene, Offline, Live, loadAssets, renderMp4, muxMp4, Pool, UI, aacTrack, mp3Track, videoConfig } };
+window.BSVideo = { open() { wire(); return open(); }, _test: { makePlan, makeSheet, Scene, frame3d, load3D, renderMp4, muxMp4, G, UI, aacTrack, mp3Track, videoConfig } };
 })();
+
 
 $('#expVideo').onclick = () => { $('#exportSheet').hidden = true; window.BSVideo.open(); };
 })();
