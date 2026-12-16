@@ -494,9 +494,9 @@
     const jeansTex = texJeans(); jeansTex.repeat.set(10, 10);
     // pele, camisa, jeans e cabelo num só material: a divisa entre eles é suave (pesos por vértice), sem serrilhado
     const faceTex = new THREE.DataTexture(new Uint8Array([200, 150, 120, 255]), 1, 1); faceTex.needsUpdate = true;   // (foto do rosto desligada)
-    const hairTex = texHair(); [shirtTex, jeansTex, hairTex].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
+    const hairTex = texHair(); H.U = { shirt: { value: shirtTex }, jeans: { value: jeansTex } }; H.tex = { shirt: shirtTex, jeans: jeansTex }; [shirtTex, jeansTex, hairTex].forEach(t => { t.wrapS = t.wrapT = THREE.RepeatWrapping; });
     skinMat.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, { shirtMap: { value: shirtTex }, jeansMap: { value: jeansTex }, hairMap: { value: hairTex }, faceMap: { value: faceTex } });
+      Object.assign(sh.uniforms, { shirtMap: H.U.shirt, jeansMap: H.U.jeans, hairMap: { value: hairTex }, faceMap: { value: faceTex } });
       sh.vertexShader = 'attribute vec3 cloth;\nattribute vec2 puv;\nattribute float pw;\nvarying vec3 vCloth;\nvarying vec2 vUv2, vPuv;\nvarying float vPw;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCloth = cloth; vUv2 = uv; vPuv = puv; vPw = pw;');
       sh.fragmentShader = 'uniform sampler2D shirtMap, jeansMap, hairMap, faceMap;\nvarying vec3 vCloth;\nvarying vec2 vUv2, vPuv;\nvarying float vPw;\nfloat clothW;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `#include <color_fragment>
@@ -643,13 +643,76 @@
       m.material.opacity = op; m.visible = op > 0.01;
     }
     ['R', 'L'].forEach((s, i) => { const b = mk.bands[i]; const h = hands && hands[s];
-      if (!st.colors || !h || !h.wristPos || !h.elbow) { b.visible = false; return; }
+      if (!st.colors || !h || !h.wristPos || !h.elbow || b.userData.hide) { b.visible = false; return; }
       const dir = h.wristPos.clone().sub(h.elbow).normalize(); b.visible = true; b.position.copy(h.wristPos).sub(dir.clone().multiplyScalar(0.045)); b.quaternion.setFromUnitVectors(V(0, 0, 1), dir); b.scale.set(1.05, 0.85, 1); });
   }
   function setOptions(o) {
     if ('colors' in o) st.colors = !!o.colors;
     if ('quality' in o && st.mounted) { const hi = o.quality !== 'leve'; st.r.setPixelRatio(hi ? Math.min(2, window.devicePixelRatio || 1) : 1); const n = hi ? 2048 : 1024;
       if (st.key.shadow.mapSize.x !== n) { st.key.shadow.mapSize.set(n, n); if (st.key.shadow.map) { st.key.shadow.map.dispose(); st.key.shadow.map = null; } } resize(); }
+  }
+
+  /* ---------- Estúdio 360°: visualizador com plataforma giratória, vistas, explodir, wireframe, peças e luz ---------- */
+  const texTee = () => canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#8d9096'; g.fillRect(0, 0, w, h); const r = rnd(4); for (let i = 0; i < 2500; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.08)'; g.fillRect(r() * w, r() * h, 1, 2); } });
+  function buildStage() {
+    const THREE = T(); const g = new THREE.Group();
+    const grid = new THREE.GridHelper(14, 56, 0x3a414b, 0x262c33); grid.position.y = -0.002; g.add(grid);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.95 })); floor.rotation.x = -Math.PI / 2; floor.position.y = -0.004; floor.receiveShadow = true; g.add(floor);
+    const plat = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.8, 0.05, 96), new THREE.MeshStandardMaterial({ color: 0x1d2127, roughness: 0.8, metalness: 0.2 })); plat.position.set(0.05, -0.026, -0.2); plat.receiveShadow = true; g.add(plat);
+    const lineM = new THREE.MeshBasicMaterial({ color: 0x8e98a6, transparent: true, opacity: 0.55 });
+    [1.45, 1.72].forEach(rad => { const ring = new THREE.Mesh(new THREE.RingGeometry(rad - 0.006, rad + 0.006, 128), lineM); ring.rotation.x = -Math.PI / 2; ring.position.set(0.05, 0.001, -0.2); g.add(ring); });
+    for (let k = 0; k < 4; k++) {   // setas da rotação
+      const a0 = k * Math.PI / 2 + 0.25, cone = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.09, 12), lineM); const rr = 1.585;
+      cone.position.set(0.05 + Math.cos(a0) * rr, 0.02, -0.2 + Math.sin(a0) * rr); cone.rotation.set(Math.PI / 2, 0, 0); cone.rotation.z = -a0; cone.rotation.order = 'YXZ'; cone.rotation.y = -a0; g.add(cone);
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.005, 6, 48, 1.0), lineM); arc.rotation.x = Math.PI / 2; arc.rotation.z = a0 - 1.0; arc.position.set(0.05, 0.002, -0.2); g.add(arc);
+    }
+    g.visible = false; st.scene.add(g); return g;
+  }
+  const PIECES = { snare: ['snare'], bass: ['bass'], rack: ['tom1', 'tom2'], floor: ['floorTom', 'floorTom2'], cymbals: ['ride', 'crash', 'crash2', 'splash', 'hat'] };
+  function pieceGroups(k) { return (PIECES[k] || []).map(n => st.P[n] && st.P[n].g).filter(Boolean); }
+  function hardware() { const own = new Set(Object.values(st.P).map(p => p && p.g).filter(Boolean)); return st.kitObjs.filter(o => !own.has(o)); }
+  function drummerObjs() { const D = st.D; const a = [D.stickR, D.stickL, D.shoeR, D.shoeL]; if (st.H) a.push(...st.H.meshes, ...st.H.root.children); else a.push(D.torso, D.handR, D.handL); return a; }
+  function applyVis() {
+    const ex = st.explode > 0.02, pv = k => st.parts[k] !== false;
+    Object.keys(PIECES).forEach(k => pieceGroups(k).forEach(g => { g.visible = pv(k); }));
+    hardware().forEach(o => { o.visible = pv('hardware') && !ex; });
+    drummerObjs().forEach(o => { if (o) o.visible = pv('drummer') && !ex; });
+    if (st.H && st.H.curls) st.H.curls.visible = st.look !== 'foto' && pv('drummer') && !ex;
+    st.marks.bands.forEach(b => { b.userData.hide = ex || !pv('drummer'); });
+  }
+  function setViewer(on) {
+    const THREE = T(); st.viewer = !!on; if (!st.stage) st.stage = buildStage();
+    st.stage.visible = st.viewer; st.roomObjs.forEach(o => { o.visible = !st.viewer; });
+    st.scene.background = new THREE.Color(st.viewer ? 0x1b1f25 : 0x0d0705); st.scene.fog = st.viewer ? new THREE.Fog(0x1b1f25, 6, 16) : new THREE.Fog(0x0d0705, 3.5, 8);
+    st.rim.color.setHex(st.viewer ? 0xcfe0ff : 0xffb070);
+    if (!st.envWarm) st.envWarm = st.scene.environment;
+    if (st.viewer && !st.envNeutral) { const pm = new THREE.PMREMGenerator(st.r); const env = new THREE.Scene(); env.background = new THREE.Color(0x202328);
+      [[0, 3, -1, 3, 1.5], [-3, 1.6, 0, 1, 2], [3, 1.8, -1, 1, 2]].forEach(([x, y, z, w, h]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xf2f5fa, side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 1, 0); env.add(m); });
+      const fl = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshBasicMaterial({ color: 0x111317 })); fl.rotation.x = -Math.PI / 2; env.add(fl);
+      st.envNeutral = pm.fromScene(env, 0.04).texture; pm.dispose(); }
+    st.scene.environment = st.viewer ? st.envNeutral : st.envWarm; st.key.color.setHex(st.viewer ? 0xfff6ec : 0xffd6a6);
+    if (st.viewer && !st.orbit) setView(0, 14, 3.3);
+  }
+  function setView(deg, pitchDeg = 14, dist) {   // 0 = frente, 90 = perfil esquerdo, 180 = atrás (vista do baterista), 270 = perfil direito
+    const o = st.orbit || orbitFromCam(); st.orbit = { yaw: Math.PI + deg * Math.PI / 180, pitch: pitchDeg * Math.PI / 180, dist: dist || (st.viewer ? 3.3 : o.dist), tgt: V(0.05, 0.75, -0.2) }; st.camId = 'livre';
+  }
+  function getView() { const o = st.orbit; if (!o) return null; let d = (o.yaw - Math.PI) * 180 / Math.PI; d = ((d % 360) + 360) % 360; return { deg: d, pitch: o.pitch * 180 / Math.PI, dist: o.dist }; }
+  function setSpin(radPerSec) { st.spin = radPerSec; if (radPerSec && !st.orbit) setView(0); }
+  function setExplode(k) {
+    st.explode = clamp(k, 0, 1); const P = st.P;
+    Object.keys(PIECES).forEach(key => PIECES[key].forEach(n => { const p = P[n]; if (!p || !p.g) return; if (!p.base) p.base = p.g.position.clone();
+      const d = V(p.base.x - 0.05, 0, p.base.z + 0.25); if (d.lengthSq() < 1e-4) d.set(0, 0, -1); d.normalize();
+      p.g.position.copy(p.base).add(d.multiplyScalar(0.75 * st.explode)).add(V(0, (key === 'cymbals' ? 0.45 : 0.18) * st.explode, 0)); }));
+    applyVis();
+  }
+  function setWire(on) { st.scene.traverse(o => { if (o.isMesh && (!st.stage || !isChild(o, st.stage))) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { m.wireframe = !!on; }); }); }
+  function isChild(o, g) { while (o) { if (o === g) return true; o = o.parent; } return false; }
+  function setLight(k) { st.key.intensity = 2.4 * k; st.rim.intensity = 1.6 * k; }
+  function setPart(name, on) { st.parts[name] = !!on; applyVis(); }
+  function setLook(look) {   // 'foto': camiseta cinza lisa, cabelo curto (sem cachos); 'leandro': camisa escura estampada, cabelo cacheado
+    st.look = look; const H = st.H; if (!H) return;
+    if (!H.tex.tee) { H.tex.tee = texTee(); H.tex.tee.wrapS = H.tex.tee.wrapT = T().RepeatWrapping; H.tex.tee.repeat.set(26, 26); }
+    H.U.shirt.value = look === 'foto' ? H.tex.tee : H.tex.shirt; applyVis();
   }
 
   /* ---------- o motor ---------- */
@@ -674,19 +737,25 @@
     key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0004; key.shadow.camera.near = 0.5; key.shadow.camera.far = 6; scene.add(key, key.target);
     const rim = new THREE.SpotLight(0xffb070, 1.6, 8, 0.8, 0.6, 1.4); rim.position.set(1.2, 2.6, 1.6); rim.target.position.set(0, 1, 0); scene.add(rim, rim.target);
     const fill = new THREE.PointLight(0xffc89a, 0.35, 6, 2); fill.position.set(0.3, 1.4, -1.8); scene.add(fill);
-    buildRoom(scene); const P = buildKit(scene, M); const D = buildDrummer(scene, M); const marks = buildMarks(scene, P);
+    const c0 = scene.children.length; buildRoom(scene); const roomObjs = scene.children.slice(c0); const c1 = scene.children.length; const P = buildKit(scene, M); const kitObjs = scene.children.slice(c1);
+    const D = buildDrummer(scene, M); const marks = buildMarks(scene, P);
     const cam = new THREE.PerspectiveCamera(40, 1, 0.03, 30);
-    Object.assign(st, { mounted: true, marks, key, colors: opts.colors !== false, H: null, Hhid: false, el, r, scene, cam, P, D, hits: [], plan: null, src: null, srcKey: null, camId: opts.camera || 'auto', orbit: null, raf: 0, lastT: 0, idle0: performance.now() / 1000 });
+    Object.assign(st, { mounted: true, marks, key, rim, roomObjs, kitObjs, M, viewer: false, stage: null, spin: 0, dragMode: 'orbit', explode: 0, look: 'leandro', parts: {}, colors: opts.colors !== false, H: null, Hhid: false, el, r, scene, cam, P, D, hits: [], plan: null, src: null, srcKey: null, camId: opts.camera || 'auto', orbit: null, raf: 0, lastT: 0, idle0: performance.now() / 1000 });
     const ro = new ResizeObserver(resize); ro.observe(el); st.ro = ro; resize();
     // arrastar = girar a câmera em volta do baterista
     let drag = null; const cv = r.domElement;
-    cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, o: st.orbit || orbitFromCam() }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, o: st.orbit || orbitFromCam(), mode: e.button === 2 || e.shiftKey ? 'pan' : st.dragMode }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('contextmenu', e => e.preventDefault());
     cv.addEventListener('pointermove', e => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) < 4 && !st.orbit) return;
-      st.orbit = { yaw: drag.o.yaw - dx * 0.008, pitch: clamp(drag.o.pitch + dy * 0.006, -0.1, 1.45), dist: drag.o.dist, tgt: drag.o.tgt }; st.camId = 'livre'; if (opts.onCamera) opts.onCamera('livre'); });
+      const o = drag.o;
+      if (drag.mode === 'pan') { const k = o.dist * 0.0016; const right = V(Math.cos(o.yaw), 0, -Math.sin(o.yaw)); st.orbit = { ...o, tgt: o.tgt.clone().add(right.multiplyScalar(-dx * k)).add(V(0, dy * k, 0)) }; }
+      else if (drag.mode === 'zoom') st.orbit = { ...o, dist: clamp(o.dist * (1 + dy * 0.004), 0.5, 6) };
+      else st.orbit = { yaw: o.yaw - dx * 0.008, pitch: clamp(o.pitch + dy * 0.006, -0.1, 1.55), dist: o.dist, tgt: o.tgt };
+      st.camId = 'livre'; if (opts.onCamera) opts.onCamera('livre'); });
     cv.addEventListener('pointerup', () => { drag = null; });
-    cv.addEventListener('wheel', e => { e.preventDefault(); const o = st.orbit || orbitFromCam(); st.orbit = { ...o, dist: clamp(o.dist * (1 + e.deltaY * 0.001), 0.5, 4.5) }; st.camId = 'livre'; if (opts.onCamera) opts.onCamera('livre'); }, { passive: false });
+    cv.addEventListener('wheel', e => { e.preventDefault(); const o = st.orbit || orbitFromCam(); st.orbit = { ...o, dist: clamp(o.dist * (1 + e.deltaY * 0.001), 0.5, 6) }; st.camId = 'livre'; if (opts.onCamera) opts.onCamera('livre'); }, { passive: false });
     st.onCamera = opts.onCamera;
-    if (opts.human !== false) loadHuman().then(d => { if (st.mounted && st.scene === scene) { st.H = buildHuman(scene, d); if (opts.onHuman) opts.onHuman(); } }).catch(e => console.warn('humano 3D', e));
+    if (opts.human !== false) loadHuman().then(d => { if (st.mounted && st.scene === scene) { st.H = buildHuman(scene, d); setLook(st.look); if (opts.onHuman) opts.onHuman(); } }).catch(e => console.warn('humano 3D', e));
     if (!opts.manual) loop();
     return st;
   }
@@ -706,7 +775,7 @@
   function setCamera(id) { st.camId = id; if (id !== 'livre') st.orbit = null; }
   function applyCamera(t) {
     const cam = st.cam;
-    if (st.camId === 'livre' && st.orbit) { const o = st.orbit; cam.fov = 40; cam.position.set(o.tgt.x + o.dist * Math.sin(o.yaw) * Math.cos(o.pitch), o.tgt.y + o.dist * Math.sin(o.pitch), o.tgt.z + o.dist * Math.cos(o.yaw) * Math.cos(o.pitch)); cam.lookAt(o.tgt); cam.updateProjectionMatrix(); return; }
+    if (st.camId === 'livre' && st.orbit) { const o = st.orbit; cam.fov = cam.aspect < 1 ? 55 : 40; cam.position.set(o.tgt.x + o.dist * Math.sin(o.yaw) * Math.cos(o.pitch), o.tgt.y + o.dist * Math.sin(o.pitch), o.tgt.z + o.dist * Math.cos(o.yaw) * Math.cos(o.pitch)); cam.lookAt(o.tgt); cam.updateProjectionMatrix(); return; }
     let id = st.camId, local = t;
     if (id === 'auto' || (!CAMS[id] && id !== 'pegada' && id !== 'pegadaE')) { const tot = AUTO.reduce((a, s) => a + s[1], 0); let x = ((t % tot) + tot) % tot; for (const [k, d] of AUTO) { if (x < d) { id = k; local = x / d; break; } x -= d; } }
     else local = (Math.sin(t * 0.25) + 1) / 2;
@@ -872,6 +941,10 @@
       const hs = st.hands; const hd = D.headG.rotation;
       poseHuman(st.H, { hip: T0.position.clone(), yaw, lean: 0.14 + bob * 0.02, bob, head: [hd.x, hd.y, hd.z],
         hands: st.hp = { R: { grip: hs.R.W, Y: hs.R.Y, Z: hs.R.Z }, L: { grip: hs.L.W, Y: hs.L.Y, Z: hs.L.Z } }, feet: { R: fR, L: fL } });
+      ['R', 'L'].forEach(sd => {   // tênis presos ao osso do pé do corpo humano
+        const fb = st.H.by['foot.' + sd]; fb.updateMatrixWorld(true); const hr = st.H.rest['foot.' + sd].head; const hl = V(st.H.foot.heel.x * (sd === 'R' ? 1 : -1), st.H.foot.heel.y, st.H.foot.heel.z);
+        const m = new (T().Matrix4)().makeBasis(V(-1, 0, 0), V(0, 1, 0), V(0, 0, -1)).setPosition(hl.sub(hr)); const shoe = sd === 'R' ? D.shoeR : D.shoeL;
+        shoe.matrix.multiplyMatrices(fb.matrixWorld, m); shoe.matrixWorldNeedsUpdate = true; });
       if (!st.Hhid) { st.Hhid = true; [D.torso, D.handR, D.handL, ...Object.values(D.armR), ...Object.values(D.armL), ...Object.values(D.legR), ...Object.values(D.legL)].forEach(o => { o.visible = false; });
         const k = st.H.foot.len / 0.245, w = st.H.foot.wid / 0.085; [D.shoeR, D.shoeL].forEach(sh => sh.children.forEach(c => { c.position.multiply(V(w, 1, k)); c.scale.multiply(V(w, 1.1, k)); })); }
     }
@@ -884,11 +957,13 @@
     st.raf = requestAnimationFrame(loop);
     let t = null, wall = performance.now() / 1000;
     if (st.src) { const s = st.src(); if (s) { if (s.key !== st.srcKey && s.hits) { st.srcKey = s.key; setHits(typeof s.hits === 'function' ? s.hits() : s.hits); } t = s.t; } }
+    const now = performance.now() / 1000; const dt = Math.min(0.1, now - (st.lastWall || now)); st.lastWall = now;
+    if (st.spin && st.orbit && st.camId === 'livre') st.orbit.yaw += st.spin * dt;
     if (t == null) { // parado: segura a última pose e respira
       t = st.idleT != null ? st.idleT : -5; st.camClock = (st.camClock || 0) + 1 / 60;
     } else { st.idleT = t + 3; st.camClock = t; }
     renderAt(t, st.camClock);
   }
 
-  window.Drummer3D = { mount, unmount, setHits, follow, setCamera, setOptions, renderAt, CAMS: Object.keys(CAMS), get shot() { return st.shot; }, get state() { return st; } };
+  window.Drummer3D = { mount, unmount, setHits, follow, setCamera, setOptions, renderAt, setViewer, setView, getView, setSpin, setExplode, setWire, setLight, setPart, setLook, setDragMode: m => { st.dragMode = m; }, CAMS: Object.keys(CAMS), get shot() { return st.shot; }, get state() { return st; } };
 })();
