@@ -467,8 +467,9 @@
   const swing = (a, b) => new (T().Quaternion)().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
 
   async function loadHuman() {
-    const [meta, buf] = await Promise.all([fetch(BASE + 'human.json').then(r => r.json()), fetch(BASE + 'human.bin').then(r => r.arrayBuffer())]);
-    return { meta, buf };
+    const meta = await fetch(BASE + 'human.json').then(r => r.json());   // a malha vem dentro do JSON (base64)
+    const raw = atob(meta.bin); const u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i); delete meta.bin;
+    return { meta, buf: u8.buffer };
   }
   function buildHuman(scene, data) {
     const THREE = T(); const { meta, buf } = data;
