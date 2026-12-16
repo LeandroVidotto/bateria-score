@@ -1,6 +1,6 @@
 // Bateria Score — funciona sem internet depois da primeira abertura.
 // Ao publicar uma versão nova, mude o número abaixo.
-const CACHE = 'bateria-score-v31';
+const CACHE = 'bateria-score-v32';
 const FILES = ['./index.html', './manifest.json', './lame.min.js',
   './kit-estudio.json', './kit-estudio.mp3', './kit-perc.json', './kit-perc.mp3',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
@@ -12,7 +12,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k !== CACHE && !k.startsWith('bs-baterista'))   // vídeos do baterista ficam guardados.map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 

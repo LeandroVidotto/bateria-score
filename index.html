@@ -804,6 +804,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
     <div class="group">
       <button class="exp" id="expPdf"><span class="ico"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M7 14h10v7H7z"/></svg></span><span class="txt"><b>Partitura em PDF</b><small>Para imprimir ou enviar a folha</small></span></button>
       <button class="exp" id="expMp3"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 12h2M7 8v8M11 5v14M15 9v6M19 7v10M22 12h-1"/></svg></span><span class="txt"><b>Ritmo em MP3</b><small>Som de bateria acústica, para ouvir ou mandar no WhatsApp</small></span></button>
+      <button class="exp" id="expVideo"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span><span class="txt"><b>Vídeo com baterista (MP4)</b><small>O baterista toca no andamento, com a partitura e o kit acendendo nota por nota</small></span></button>
     </div>
   </div></div>
 </div>
@@ -830,6 +831,47 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="field"><label id="audioInfo"></label><button class="btn primary" id="sendMp3">Enviar MP3</button></div>
     </div>
     <p class="hint">Sons gravados de baterias acústicas: SM Drums (domínio público), Virtuosity Drums (CC0) e AVL Drumkits (CC BY-SA 3.0). MP3 codificado com LAME (lamejs, LGPL).</p>
+  </div></div>
+</div>
+
+<!-- Vídeo com baterista -->
+<style>
+#videoSheet .vd-stage { position: relative; border-radius: 14px; overflow: hidden; background: #0c0d10; aspect-ratio: 16 / 9; box-shadow: 0 6px 22px rgba(0,0,0,.18); }
+#videoSheet .vd-stage canvas { display: block; width: 100%; height: 100%; }
+#videoSheet .vd-play { position: absolute; left: 12px; top: calc(62.5% - 60px); width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255,255,255,.93); color: #111; font-size: 17px; line-height: 1; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+#videoSheet .vd-play.on { background: #ff7a1a; color: #fff; }
+#videoSheet .vd-play:disabled { opacity: .4; }
+#videoSheet .vd-play:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#videoSheet .vd-load { position: absolute; left: 70px; top: calc(62.5% - 52px); max-width: calc(62.5% - 84px); background: rgba(0,0,0,.62); color: #fff; font-size: 13px; padding: 6px 11px; border-radius: 999px; }
+#videoSheet .vd-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 2px; font-size: 13.5px; color: var(--muted); }
+#videoSheet .vd-keys i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+#videoSheet video { display: block; width: 100%; border-radius: 10px; background: #000; }
+#videoSheet #vdResult .field:first-of-type { display: block; }
+</style>
+<div class="sheet" id="videoSheet" hidden>
+  <div class="sheet-bar"><div class="gut"><button class="icon" data-close aria-label="Voltar"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><h2>Vídeo com baterista</h2><button class="btn primary" id="genVid">Gerar MP4</button></div></div>
+  <div class="gut"><div class="sheet-body">
+    <div class="vd-stage"><canvas id="vdCanvas" width="1280" height="720" aria-label="Prévia do vídeo: baterista, kit visto de cima e partitura"></canvas><button class="vd-play" id="vdPlay" aria-label="Ver prévia">▶</button><div class="vd-load" id="vdLoad" hidden>Carregando o baterista…</div></div>
+    <div class="vd-keys"><span><i style="background:#ff7a1a"></i>Mão direita</span><span><i style="background:#2ec5ff"></i>Mão esquerda</span><span><i style="background:#b78cff"></i>Pé</span><span><i style="background:#3ddc84"></i>Sem manulação</span></div>
+    <p class="hint">O baterista dos seus vídeos toca no andamento, com troca de câmera no tempo. Ele é ilustrativo: as notas exatas aparecem na partitura, com o cursor, e no kit visto de cima, que acende cada peça na hora certa com a cor da mão.</p>
+    <div class="group"><h3>Como gerar</h3>
+      <div class="field"><label for="vdKit">Timbre da bateria</label><select id="vdKit"></select></div>
+      <div class="field"><label for="vdBpm">Andamento (BPM)</label><input type="number" id="vdBpm" min="20" max="300" inputmode="numeric"></div>
+      <div class="field"><label for="vdReps">Tocar a partitura</label><select id="vdReps"><option value="1">1 vez</option><option value="2">2 vezes</option><option value="4">4 vezes</option></select></div>
+      <div class="field"><label for="vdCount">Contagem de um compasso antes<small>O baterista aparece parado enquanto conta</small></label><input type="checkbox" id="vdCount"></div>
+      <div class="field"><label for="vdMetro">Metrônomo junto</label><input type="checkbox" id="vdMetro"></div>
+      <div class="field"><label for="vdCut">Troca de câmera</label><select id="vdCut"><option value="auto">Automática, no tempo</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só câmeras de frente</option></select></div>
+      <div class="field"><label for="vdHuman">Variação humana<small>Pequenas diferenças de tempo e força</small></label><input type="checkbox" id="vdHuman"></div>
+      <div class="field"><label for="vdRoom">Ambiência de sala</label><input type="checkbox" id="vdRoom"></div>
+    </div>
+    <div class="progress" id="vdProg" hidden><div class="bar"><i id="vdBar"></i></div></div>
+    <div class="pdfstate" id="vdState" role="status"></div>
+    <div class="group" id="vdResult" hidden>
+      <h3>Pronto</h3>
+      <div class="field"><video id="vdOut" controls playsinline preload="metadata"></video></div>
+      <div class="field"><label id="vdInfo"></label><button class="btn primary" id="sendVid">Enviar vídeo</button></div>
+    </div>
+    <p class="hint">Vídeo em 1280×720 (16:9), feito no próprio aparelho: nada é enviado para a internet. A primeira vez baixa os vídeos do baterista (cerca de 10 MB).</p>
   </div></div>
 </div>
 
@@ -5391,6 +5433,784 @@ Store.init().then(list => {
   setSave(S.isExample ? 'Exemplo' : labels[Store.mode], Store.mode === 'memory');
   renderLibrary();
 });
+
+/* ================= Vídeo com baterista (MP4) ================= */
+/* Bateria Score — Vídeo com baterista (MP4)
+   Cena 1280×720: o baterista dos vídeos (troca de câmera no tempo), o kit visto de cima acendendo
+   cada nota com a cor da mão e a partitura com cursor. O MP4 é feito no próprio aparelho:
+   WebCodecs (H.264 + AAC, ou MP3 dentro do MP4) e um gravador de MP4 próprio, sem bibliotecas.
+   Se o aparelho não tiver WebCodecs, grava em tempo real com MediaRecorder. */
+(function () {
+'use strict';
+const W = 1280, H = 720, FPS = 30, LEAD = 0.15, TAIL = 2.2;
+const FW = 800, FH = 450;                                   // vídeo do baterista (canto superior esquerdo)
+const MX = 800, MW = 480, MH = 450;                         // painel do kit visto de cima
+const PX0 = 262, PY0 = 96, PK = 480 / 868, PLATE_Y = 44, PLATE_H = Math.round(514 * PK);
+const PAP = { x: 16, y: 462, w: 1248, h: 246, pad: 14 };
+const COL = { R: '#ff7a1a', L: '#2ec5ff', F: '#b78cff', N: '#3ddc84' };
+const RGB = { R: [255, 122, 26], L: [46, 197, 255], F: [183, 140, 255], N: [61, 220, 132] };
+const CAMS = [
+  { f: 'cam-frente', d: 5.125, front: 1 }, { f: 'cam-perto', d: 5.125, front: 1 }, { f: 'cam-lado', d: 5.125 },
+  { f: 'cam-frente-longa', d: 15.04, front: 1 }, { f: 'cam-alta', d: 5.125 }, { f: 'cam-ombro', d: 5.125 },
+  { f: 'cam-media', d: 5.125, front: 1 }, { f: 'cam-lado-perto', d: 5.125 }, { f: 'cam-volta', d: 15.04 }
+];
+const ASSET = { plate: 'videos/kit-cima.jpg', still: 'videos/baterista.jpg' };
+
+// peças da foto de cima (coordenadas da foto original 1344×768)
+const pc = (x, y, r, kind, ry) => ({ x: MX + (x - PX0) * PK, y: PLATE_Y + (y - PY0) * PK, r: r * PK, ry: (ry || r) * PK, kind });
+const PIECES = {
+  hh: pc(362, 413, 84, 'cym'), crash: pc(442, 226, 112, 'cym'), cr2: pc(912, 230, 122, 'cym'), ride: pc(1015, 395, 100, 'cym'),
+  bell: pc(1015, 395, 30, 'bell'), tom1: pc(598, 258, 66, 'drum'), tom2: pc(752, 258, 66, 'drum'), snare: pc(551, 430, 84, 'drum'),
+  floor: pc(868, 445, 87, 'drum'), kick: pc(672, 138, 128, 'shell', 44), kped: pc(688, 425, 30, 'pedal', 46), hped: pc(430, 525, 34, 'pedal', 64)
+};
+const WHERE = { hiHat: 'hh', hiHatOpen: 'hh', hiHatHalf: 'hh', hiHatPedal: 'hped', ride: 'ride', rideBell: 'bell', crash: 'crash',
+  splash: 'cr2', china: 'cr2', tom1: 'tom1', tom2: 'tom2', snare: 'snare', rimshot: 'snare', crossStick: 'snare', floorTom: 'floor', bass: 'kick' };
+const TAU = { cym: 0.3, bell: 0.22, drum: 0.13, shell: 0.14, pedal: 0.12, chip: 0.16 };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : p * p * (3 - 2 * p);
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${clamp(a, 0, 1).toFixed(3)})`;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const handOf = h => h.foot ? 'F' : (h.stk || 'N');
+
+/* ================= Plano: tempos, notas, compassos, câmeras ================= */
+function makePlan(score, o) {
+  const tl = buildTimelineAll(score, { from: 0, bpm: o.bpm, metro: o.metro, countIn: o.countIn, reps: o.reps });
+  if (!tl.items.length) throw new Error('vazio');
+  const total = LEAD + tl.total + TAIL;
+  if (total > 480) throw new Error('longo');
+  // notas -> luzes
+  const hits = [], chips = [], used = {};
+  let dyn = 0.9;
+  for (const it of tl.items) {
+    const e = it.e; if (!e) continue;
+    if (e.dyn && DYN_MUL[e.dyn]) dyn = DYN_MUL[e.dyn];
+    if (isRest(e)) continue;
+    const base = e.accent !== 'none' ? 1.12 : 0.75;
+    const stk = e.sticking === 'R' || e.sticking === 'L' ? e.sticking : null;
+    for (const n of e.notes) {
+      if (it.skip.includes(n.inst) || !INST[n.inst]) continue;
+      const foot = isFoot(n.inst), key = WHERE[n.inst] || ('x:' + n.inst);
+      if (key.startsWith('x:') && !chips.includes(n.inst)) chips.push(n.inst);
+      const h = { t: LEAD + it.t, inst: n.inst, key, vel: n.ghost ? 0.3 : clamp(base * dyn, 0.35, 1.25), stk: foot ? null : stk, foot,
+        acc: e.accent !== 'none' && !n.ghost, ghost: !!n.ghost, open: n.inst === 'hiHatOpen' || n.inst === 'hiHatHalf' };
+      hits.push(h); used[handOf(h)] = 1;
+      const other = stk === 'R' ? 'L' : stk === 'L' ? 'R' : null;
+      if (!foot && e.ornament === 'flam') hits.push({ ...h, t: h.t - 0.032, vel: 0.32, acc: false, stk: other, grace: 1 });
+      if (!foot && e.ornament === 'drag') [0.075, 0.04].forEach(off => hits.push({ ...h, t: h.t - off, vel: 0.3, acc: false, stk: other, grace: 1 }));
+      if (e.ornament === 'buzz' || (e.ornament || '').startsWith('trem')) {
+        const sub = e.ornament === 'buzz' ? 0.06 : Math.max(0.05, tl.whole / (4 * Math.pow(2, beamCount(e.value) + (+e.ornament.slice(4) || 0))));
+        let alt = other;
+        for (let x = sub; x < it.d - 0.02; x += sub) { hits.push({ ...h, t: h.t + x, vel: h.vel * 0.6, acc: false, stk: alt }); alt = alt === 'R' ? 'L' : alt === 'L' ? 'R' : null; }
+      }
+    }
+  }
+  hits.sort((a, b) => a.t - b.t);
+  // compassos tocados (para o cursor e o contador)
+  const occ = []; let cur = null;
+  for (const it of tl.items) {
+    if (it.st === 'up') continue;
+    const m = score.measures[it.ref.m];
+    if (!cur || it.ref.m !== cur.m || it.t >= cur.t1 - 1e-6) {
+      cur = { m: it.ref.m, t0: it.t, t1: it.t + fval(cap(m.time)) * tl.whole * barsOf(m), items: [], up: [] };
+      occ.push(cur);
+    }
+    cur.items.push(it);
+  }
+  tl.items.forEach(it => { if (it.st === 'up') { const oc = occ.find(x => x.m === it.ref.m && it.t >= x.t0 - 1e-6 && it.t < x.t1 - 1e-6); if (oc) oc.up.push(it); } });
+  occ.forEach(x => { x.t1 = Math.max(x.t1, ...x.items.map(i => i.t + i.d)); });
+  const counts = tl.clicks.filter(c => c.count).map((c, i) => ({ t: LEAD + c.t, n: i + 1 }));
+  const rate = clamp(o.bpm / 105, 0.7, 1.3);
+  const segs = planCuts(occ, tl, o.cut, rate, score.id || score.title || 'x');
+  return { tl, total, hits, chips, used, occ, counts, rate, segs, bpm: o.bpm, score, footStart: LEAD + tl.start, musicEnd: LEAD + tl.total };
+}
+function rng(seed) { let h = 2166136261; for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; }; }
+function planCuts(occ, tl, mode, rate, seed) {
+  const start = LEAD + tl.start, end = LEAD + tl.total + TAIL;
+  let bars = occ.map(x => LEAD + x.t0).filter(t => t > start + 0.05 && t < end - 0.3);
+  const groups = []; let g0 = start, nb = 0;
+  const want = mode === '1' ? 1 : mode === '2' ? 2 : 0;
+  for (const b of bars) {
+    nb++;
+    if ((want && nb >= want) || (!want && b - g0 >= 1.9)) { groups.push([g0, b]); g0 = b; nb = 0; }
+  }
+  groups.push([g0, end]);
+  if (groups.length > 1 && groups[groups.length - 1][1] - groups[groups.length - 1][0] < 1.2) { const l = groups.pop(); groups[groups.length - 1][1] = l[1]; }
+  const maxL = (5.125 - 0.12) / rate - 0.05, out = [];
+  for (const [a, b] of groups) { const n = Math.ceil((b - a) / maxL - 1e-9); for (let k = 0; k < n; k++) out.push([a + (b - a) * k / n, a + (b - a) * (k + 1) / n]); }
+  const cams = mode === 'front' ? CAMS.filter(c => c.front) : CAMS;
+  const rnd = rng(seed);
+  return out.map(([t0, t1], k) => {
+    const cam = cams[k % cams.length], span = (t1 - t0) * rate, room = Math.max(0, cam.d - 0.1 - span);
+    return { t0, t1, cam: cam.f, src: k === 0 ? 0.04 : 0.04 + rnd() * room, d: cam.d };
+  });
+}
+
+/* ================= Partitura em linhas (cache) ================= */
+function makeSheet(score) {
+  const inner = PAP.w - 2 * PAP.pad;
+  let sp = 9.2, rows = layoutRows(score, inner, sp, 0);
+  const maxH = Math.max(...rows.map(r => r.height));
+  if (maxH > 150) { sp = Math.max(6.2, sp * 150 / maxH); rows = layoutRows(score, inner, sp, 0); }
+  let y = 0;
+  const cache = rows.map((row, i) => {
+    const c = document.createElement('canvas'), h = Math.ceil(row.height) + 2;
+    c.width = Math.ceil(inner); c.height = h;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, h);
+    drawRow(ctx, score, row, 0, { isFirst: i === 0 });
+    const out = { row, c, y, h };
+    y += h + 4;
+    return out;
+  });
+  const rowOf = {}; cache.forEach((rc, i) => rc.row.measures.forEach(lm => { rowOf[lm.index] = i; }));
+  return { rows: cache, rowOf, sp };
+}
+function lmIn(row, m, st) {
+  const list = row.kind === 'two' ? (st === 'up' ? row.up.measures : row.kit.measures) : row.measures;
+  return list.find(x => x.index === m);
+}
+
+/* ================= Desenho de um quadro ================= */
+function Scene(canvas, plan, sheet, imgs) {
+  const ctx = canvas.getContext('2d');
+  const css = getComputedStyle(document.documentElement);
+  const UI = (css.getPropertyValue('--ui') || 'system-ui, sans-serif').trim(), DISP = (css.getPropertyValue('--display') || UI).trim();
+  const fcv = document.createElement('canvas'); fcv.width = FW; fcv.height = FH;
+  const fctx = fcv.getContext('2d');
+  { const iw = imgs.still.naturalWidth, ih = imgs.still.naturalHeight, k = Math.max(FW / iw, FH / ih); fctx.drawImage(imgs.still, (FW - iw * k) / 2, (FH - ih * k) / 2, iw * k, ih * k); }
+  const sc = plan.score, nBars = sc.measures.length, barNo = typeof barNumbers === 'function' ? barNumbers(sc) : null;
+  const stkLabel = s => stickTxt(sc.sticking, s);
+  const title = (sc.title || '').trim(), author = (sc.author || '').trim();
+  // trocas de linha da partitura (para rolar)
+  const rowChanges = []; plan.occ.forEach(x => { const r = sheet.rowOf[x.m]; if (r != null && (!rowChanges.length || rowChanges[rowChanges.length - 1].r !== r)) rowChanges.push({ t: LEAD + x.t0, r }); });
+  function occAt(mt) { let lo = 0, hi = plan.occ.length - 1, k = -1; while (lo <= hi) { const mid = (lo + hi) >> 1; if (plan.occ[mid].t0 <= mt + 1e-6) { k = mid; lo = mid + 1; } else hi = mid - 1; } return k >= 0 && mt < plan.occ[k].t1 + 1e-6 ? plan.occ[k] : null; }
+  function scrollAt(t) {
+    if (!rowChanges.length) return 0;
+    let k = 0; while (k + 1 < rowChanges.length && rowChanges[k + 1].t - 0.18 <= t) k++;
+    const to = sheet.rows[rowChanges[k].r].y;
+    if (k === 0) return to;
+    const from = sheet.rows[rowChanges[k - 1].r].y, p = ease((t - (rowChanges[k].t - 0.18)) / 0.4);
+    return from + (to - from) * p;
+  }
+  function lights(t) {
+    const L = {}, hs = plan.hits;
+    let lo = 0, hi = hs.length; const from = t - 1.4;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (hs[mid].t < from) lo = mid + 1; else hi = mid; }
+    for (let i = lo; i < hs.length && hs[i].t <= t + 1e-4; i++) {
+      const h = hs[i], kind = h.key.startsWith('x:') ? 'chip' : PIECES[h.key].kind, dt = t - h.t;
+      const a = Math.min(1, h.vel) * Math.exp(-dt / (h.open ? 0.55 : TAU[kind]));
+      const cur = L[h.key];   // a nota mais nova manda na cor; o brilho é o maior entre as que ainda soam
+      L[h.key] = { a: Math.max(a, cur ? cur.a : 0), t: h.t, hand: handOf(h), acc: h.acc && dt < 0.35 ? dt : cur && cur.acc >= 0 && !h.acc ? cur.acc : -1, inst: h.inst, stk: h.stk, ghost: h.ghost && !(cur && cur.a > a), open: h.open };
+    }
+    return L;
+  }
+  function text(t, font, x, y, color, align, base) { ctx.font = font; ctx.fillStyle = color; ctx.textAlign = align || 'left'; ctx.textBaseline = base || 'alphabetic'; ctx.fillText(t, x, y); }
+  function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
+  function cover(img, x, y, w, h, z, cx, cy) {
+    const iw = img.videoWidth || img.naturalWidth || img.width, ih = img.videoHeight || img.naturalHeight || img.height;
+    const s = Math.max(w / iw, h / ih) * (z || 1), dw = iw * s, dh = ih * s;
+    ctx.drawImage(img, x + (w - dw) * (cx == null ? 0.5 : cx), y + (h - dh) * (cy == null ? 0.5 : cy), dw, dh);
+  }
+
+  function drawFootage(vt, src) {
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, FW, FH); ctx.clip();
+    ctx.fillStyle = '#07080a'; ctx.fillRect(0, 0, FW, FH);
+    const stillZ = 1 + 0.035 * clamp(vt / Math.max(1, plan.footStart), 0, 1);
+    if (vt < plan.footStart || !src) cover(imgs.still, 0, 0, FW, FH, stillZ, 0.5, 0.42);
+    else ctx.drawImage(src, 0, 0, FW, FH);
+    // final: volta para a foto
+    const fadeA = clamp((vt - (plan.total - 1.3)) / 0.7, 0, 1);
+    if (fadeA > 0) { ctx.globalAlpha = fadeA; cover(imgs.still, 0, 0, FW, FH, 1.035, 0.5, 0.42); ctx.globalAlpha = 1; }
+    // vinheta suave
+    const g = ctx.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, FW, 150);
+    // título (começo e fim)
+    const tA = Math.max(clamp(1 - (vt - Math.max(plan.footStart, 0) - 2.6) / 0.6, 0, 1), fadeA);
+    if (title && tA > 0) {
+      ctx.globalAlpha = tA;
+      text(title, `800 30px ${DISP}`, 28, 52, '#ffffff');
+      text([author, sc.subtitle].filter(Boolean).join(' · ') || 'Bateria Score', `500 17px ${UI}`, 29, 80, 'rgba(255,255,255,.82)');
+      ctx.globalAlpha = 1;
+    }
+    // contagem
+    const c = plan.counts.filter(x => x.t <= vt).pop();
+    if (c && vt < plan.footStart) {
+      const p = clamp((vt - c.t) / 0.35, 0, 1);
+      ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.arc(FW / 2, FH / 2 + 10, 74, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1 - p * 0.25;
+      text(String(c.n), `800 ${Math.round(96 - 14 * p)}px ${DISP}`, FW / 2, FH / 2 + 12, '#ffffff', 'center', 'middle');
+      ctx.globalAlpha = 1;
+      text('Contagem', `600 16px ${UI}`, FW / 2, FH / 2 + 112, 'rgba(255,255,255,.85)', 'center', 'middle');
+    }
+    ctx.restore();
+  }
+
+  function drawMap(vt) {
+    ctx.fillStyle = '#121419'; ctx.fillRect(MX, 0, MW, MH);
+    const mt = vt - LEAD, oc = occAt(mt);
+    const bar = oc ? (barNo ? barNo[oc.m] : oc.m + 1) : (vt < plan.footStart ? 0 : null);
+    text(bar ? `Compasso ${bar} de ${barNo ? barNo[nBars - 1] + barsOf(sc.measures[nBars - 1]) - 1 : nBars}` : 'Vista de cima', `600 16px ${UI}`, MX + 18, 28, '#e3e8ef');
+    text(`${plan.bpm} BPM`, `700 16px ${UI}`, MX + MW - 18, 28, '#e3e8ef', 'right');
+    ctx.drawImage(imgs.plate, MX, PLATE_Y, MW, PLATE_H);
+    ctx.fillStyle = 'rgba(8,9,12,.42)'; ctx.fillRect(MX, PLATE_Y, MW, PLATE_H);   // kit apagado; a peça tocada acende
+    const L = lights(vt); if (L.kick) L.kped = L.kick;
+    const order = ['kick', 'kped', 'hped', 'snare', 'tom1', 'tom2', 'floor', 'hh', 'crash', 'cr2', 'ride', 'bell'];
+    for (const k of order) { const l = L[k]; if (l && l.a > 0.012) light(PIECES[k], l, vt); }
+    for (const k of order) { const l = L[k]; if (l && l.a > 0.12 && k !== 'kped') label(PIECES[k], l); }
+    // peças que não estão na foto
+    let y = PLATE_Y + PLATE_H + 14;
+    if (plan.chips.length) {
+      ctx.font = `600 14px ${UI}`;
+      const ws = plan.chips.map(i => ctx.measureText(INST[i].short).width + 26), tot = ws.reduce((a, b) => a + b, 0) + 8 * (ws.length - 1);
+      let x = MX + Math.max(14, (MW - tot) / 2);
+      plan.chips.forEach((inst, i) => {
+        const l = L['x:' + inst], a = l ? l.a : 0, c = RGB[l ? l.hand : 'N'];
+        rr(x, y, ws[i], 30, 15); ctx.fillStyle = a > 0.02 ? rgba(c, 0.25 + 0.6 * a) : 'rgba(255,255,255,.07)'; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = a > 0.02 ? rgba(c, 0.9) : 'rgba(255,255,255,.18)'; ctx.stroke();
+        text(INST[inst].short, `600 14px ${UI}`, x + ws[i] / 2, y + 20, a > 0.3 ? '#10131a' : '#d9dee6', 'center');
+        x += ws[i] + 8;
+      });
+      y += 42;
+    }
+    // legenda das cores
+    const leg = [['R', 'Mão direita'], ['L', 'Mão esquerda'], ['N', 'Sem manulação'], ['F', 'Pé']].filter(([k]) => plan.used[k]);
+    ctx.font = `500 14px ${UI}`;
+    const lw = leg.map(([, s]) => ctx.measureText(s).width + 22), lines = [[]]; let acc = 0;
+    leg.forEach((it, i) => { if (acc && acc + lw[i] > MW - 28) { lines.push([]); acc = 0; } lines[lines.length - 1].push(i); acc += lw[i] + 16; });
+    let ly = Math.max(y + 18, MH - 14 - 24 * (lines.length - 1));
+    for (const ln of lines) {
+      const tot = ln.reduce((a, i) => a + lw[i], 0) + 16 * (ln.length - 1); let lx = MX + (MW - tot) / 2;
+      ln.forEach(i => { const [k, s] = leg[i]; ctx.fillStyle = COL[k]; ctx.beginPath(); ctx.arc(lx + 7, ly - 5, 6.5, 0, Math.PI * 2); ctx.fill(); text(s, `500 14px ${UI}`, lx + 19, ly, '#c9d0da'); lx += lw[i] + 16; });
+      ly += 24;
+    }
+  }
+  function shape(p, grow) { ctx.beginPath(); if (p.kind === 'shell' || p.kind === 'pedal') ctx.ellipse(p.x, p.y, p.r * (grow || 1), p.ry * (grow || 1), 0, 0, Math.PI * 2); else ctx.arc(p.x, p.y, p.r * (grow || 1) + 1, 0, Math.PI * 2); }
+  function light(p, l, vt) {
+    const c = RGB[l.hand], a = Math.min(1, l.a * 1.15);
+    ctx.save(); shape(p, 1.02); ctx.clip(); ctx.globalAlpha = Math.min(1, a * 1.5); ctx.drawImage(imgs.plate, MX, PLATE_Y, MW, PLATE_H); ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    if (p.kind === 'shell' || p.kind === 'pedal') {
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.ry, 0, 0, Math.PI * 2);
+      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.max(p.r, p.ry));
+      g.addColorStop(0, rgba(c, 0.95 * a)); g.addColorStop(1, rgba(c, 0.3 * a)); ctx.fillStyle = g; ctx.fill();
+    } else {
+      const g = ctx.createRadialGradient(p.x, p.y, p.r * 0.1, p.x, p.y, p.r);
+      const inner = p.kind === 'drum' ? 0.8 : 0.62, outer = p.kind === 'drum' ? 0.42 : 0.26;
+      g.addColorStop(0, rgba(c, inner * a)); g.addColorStop(1, rgba(c, outer * a));
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fillStyle = g; ctx.fill();
+      if (l.open) { ctx.lineWidth = 3; ctx.setLineDash([6, 5]); ctx.strokeStyle = rgba(c, 0.9 * a); ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.72, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.lineWidth = l.ghost ? 2 : 3.5; ctx.strokeStyle = rgba(c, Math.min(1, 1.2 * a));
+    ctx.shadowColor = rgba(c, a); ctx.shadowBlur = 22 * a;
+    shape(p); ctx.stroke(); ctx.shadowBlur = 0;
+    if (l.acc >= 0 && l.acc < 0.35) {   // acento: anel que se abre
+      const q = l.acc / 0.35; ctx.lineWidth = 3 * (1 - q) + 1; ctx.strokeStyle = rgba(c, 0.95 * (1 - q));
+      ctx.beginPath();
+      if (p.kind === 'shell' || p.kind === 'pedal') ctx.ellipse(p.x, p.y, p.r * (1 + 0.3 * q), p.ry * (1 + 0.3 * q), 0, 0, Math.PI * 2); else ctx.arc(p.x, p.y, p.r * (1 + 0.32 * q) + 2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function label(p, l) {
+    const name = p === PIECES.kick ? 'Bumbo' : INST[l.inst] ? INST[l.inst].short : '';
+    const stk = l.stk ? stkLabel(l.stk) : '';
+    ctx.save(); ctx.globalAlpha = clamp(l.a * 1.6, 0, 1);
+    ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 6;
+    if (stk && p.kind !== 'shell') text(stk, `800 ${Math.round(clamp(p.r * 0.62, 16, 26))}px ${DISP}`, p.x, p.y + 1, '#ffffff', 'center', 'middle');
+    const ly = p.kind === 'shell' ? p.y + 4 : p.y + (stk ? Math.min(p.r * 0.62, 22) : 0);
+    text(name, `700 13px ${UI}`, p.x, ly + (stk && p.kind !== 'shell' ? 4 : 0), '#ffffff', 'center', stk && p.kind !== 'shell' ? 'top' : 'middle');
+    ctx.restore();
+  }
+
+  function drawPaper(vt) {
+    ctx.fillStyle = '#0c0d10'; ctx.fillRect(0, FH, W, H - FH);
+    rr(PAP.x, PAP.y, PAP.w, PAP.h, 12); ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.save(); rr(PAP.x, PAP.y, PAP.w, PAP.h, 12); ctx.clip();
+    const sy = scrollAt(vt), ox = PAP.x + PAP.pad, oy = PAP.y + 8 - sy;
+    const mt = vt - LEAD, oc = vt >= plan.footStart - 1e-6 && vt <= plan.musicEnd ? occAt(mt) : null;
+    for (const rc of sheet.rows) {
+      const y = oy + rc.y; if (y > PAP.y + PAP.h || y + rc.h < PAP.y) continue;
+      ctx.drawImage(rc.c, ox, y);
+      if (!oc || sheet.rowOf[oc.m] !== sheet.rows.indexOf(rc)) continue;
+      const row = rc.row, lm = lmIn(row, oc.m, 'kit');
+      if (!lm) continue;
+      ctx.save(); ctx.globalCompositeOperation = 'multiply';
+      ctx.fillStyle = 'rgba(31,157,85,0.08)'; ctx.fillRect(ox + lm.x0, y, lm.x1 - lm.x0, rc.h);
+      for (const [list, st] of [[oc.items, 'kit'], [oc.up, 'up']]) {
+        const it = list.find(i => mt >= i.t - 1e-6 && mt < i.t + i.d);
+        const l2 = it && lmIn(row, oc.m, st);
+        const le = it && l2 && it.ref.i >= 0 ? l2.events[it.ref.i] : null;
+        if (le) { ctx.fillStyle = 'rgba(31,157,85,0.30)'; rr(ox + le.slotX, y + 2, le.slotW, rc.h - 4, 6); ctx.fill(); }
+      }
+      ctx.restore();
+      // cursor contínuo
+      let x;
+      const it = oc.items.find(i => mt >= i.t - 1e-6 && mt < i.t + i.d), le = it && it.ref.i >= 0 ? lm.events[it.ref.i] : null;
+      if (le) x = le.slotX + le.slotW * clamp((mt - it.t) / it.d, 0, 1);
+      else x = lm.contentX + (lm.contentEnd - lm.contentX) * clamp((mt - oc.t0) / (oc.t1 - oc.t0), 0, 1);
+      ctx.fillStyle = 'rgba(232,87,30,.9)'; ctx.fillRect(ox + x - 1.25, y + 4, 2.5, rc.h - 8);
+    }
+    ctx.restore();
+  }
+
+  return {
+    ctx, fcv, fctx,
+    draw(vt, src) { drawFootage(vt, src); drawMap(vt); drawPaper(vt); },
+    segAt(vt) { const s = plan.segs; if (vt < plan.footStart) return null; let lo = 0, hi = s.length - 1, k = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (s[m].t0 <= vt) { k = m; lo = m + 1; } else hi = m - 1; } return s[k]; }
+  };
+}
+
+/* ================= Vídeos do baterista ================= */
+const Pool = { urls: {}, players: [], imgs: null, host: null, loading: null, ready: false };
+async function fetchBytes(url, onBytes) {
+  let res = null;
+  try { const c = await caches.open(CACHE_V); res = await c.match(url); if (!res) { const r = await fetch(url); if (r.ok) { try { await c.put(url, r.clone()); } catch (e) {} res = r; } } } catch (e) { res = null; }
+  if (!res) res = await fetch(url);
+  if (!res.ok) throw new Error('rede');
+  if (!res.body || !res.body.getReader) { const b = await res.blob(); onBytes && onBytes(b.size); return b; }
+  const rd = res.body.getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); n += value.length; onBytes && onBytes(value.length); }
+  return new Blob(parts, { type: url.endsWith('.jpg') ? 'image/jpeg' : 'video/mp4' });
+}
+function loadImg(blob) { return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(blob); }); }
+function player(i) {
+  if (!Pool.host) { Pool.host = document.createElement('div'); Pool.host.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;overflow:hidden;opacity:.01;pointer-events:none;z-index:-1'; document.body.appendChild(Pool.host); }
+  if (!Pool.players[i]) {
+    const v = document.createElement('video');
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.preload = 'auto';
+    Pool.host.appendChild(v); Pool.players[i] = v;
+  }
+  return Pool.players[i];
+}
+// troca o vídeo de um player e espera o primeiro quadro (no iPhone o vídeo só carrega depois de um play)
+async function setCam(v, cam) {
+  if (v._cam === cam && v.readyState >= 2) return;
+  v._cam = cam; v.src = Pool.urls[cam];
+  const ready = new Promise((res, rej) => {
+    const ok = () => { off(); res(); }, bad = () => { off(); rej(new Error('video')); };
+    const off = () => { v.removeEventListener('loadeddata', ok); v.removeEventListener('error', bad); };
+    v.addEventListener('loadeddata', ok); v.addEventListener('error', bad);
+  });
+  ready.catch(() => {});
+  try { await v.play(); } catch (e) {}
+  v.pause();
+  await Promise.race([ready, sleep(5000)]);
+}
+const CACHE_V = 'bs-baterista-v1';
+function loadImages() {
+  if (!Pool.imgsLoading) {
+    Pool.imgsLoading = Promise.all([fetchBytes(ASSET.plate).then(loadImg), fetchBytes(ASSET.still).then(loadImg)]).then(([plate, still]) => (Pool.imgs = { plate, still }));
+    Pool.imgsLoading.catch(() => { Pool.imgsLoading = null; });
+    try { caches.keys().then(ks => ks.filter(k => k.startsWith('bs-baterista') && k !== CACHE_V).forEach(k => caches.delete(k))).catch(() => {}); } catch (e) {}
+  }
+  return Pool.imgsLoading;
+}
+function loadAssets(onProg) {
+  if (Pool.loading) { Pool.onProg = onProg; return Pool.loading; }
+  Pool.onProg = onProg;
+  const total = 10.4e6; let got = 0;
+  const tick = n => { got += n; Pool.onProg && Pool.onProg(Math.min(0.99, got / total)); };
+  Pool.loading = (async () => {
+    await loadImages();
+    for (const c of CAMS) {
+      if (Pool.urls[c.f]) continue;
+      const b = await fetchBytes('videos/' + c.f + '.mp4', tick);
+      Pool.urls[c.f] = URL.createObjectURL(b.type ? b : new Blob([b], { type: 'video/mp4' }));
+    }
+    await setCam(player(0), CAMS[0].f);
+    Pool.ready = true;
+    Pool.onProg && Pool.onProg(1);
+    return Pool;
+  })();
+  Pool.loading.catch(() => { Pool.loading = null; });
+  return Pool.loading;
+}
+function seek(v, t) {
+  return new Promise(res => {
+    if (Math.abs(v.currentTime - t) < 0.002 && !v.seeking && v.readyState >= 2) return res();
+    let done = false;
+    const fin = () => { if (done) return; done = true; v.removeEventListener('seeked', fin); clearTimeout(to); res(); };
+    const to = setTimeout(fin, 3000);
+    v.addEventListener('seeked', fin);
+    v.currentTime = t;
+  });
+}
+// quadro exato do vídeo (para o MP4)
+function Offline(plan, scene) {
+  let last = ''; const v = player(0);
+  return async function (vt) {
+    const s = scene.segAt(vt); if (!s) return null;
+    const fi = Math.min(Math.floor((s.src + (vt - s.t0) * plan.rate) * 24), Math.floor(s.d * 24) - 1);
+    const key = s.cam + ':' + fi;
+    if (key !== last) {
+      await setCam(v, s.cam);
+      await seek(v, (fi + 0.5) / 24);
+      scene.fctx.drawImage(v, 0, 0, FW, FH); last = key;
+    }
+    return scene.fcv;
+  };
+}
+// vídeo tocando ao vivo (prévia e gravação em tempo real)
+function Live(plan, scene) {   // dois players: um toca, o outro já espera o próximo trecho
+  const A = player(0), B = player(1);
+  let cur = null, curV = null, started = false;
+  const load = (v, cam, then) => { v._busy = true; setCam(v, cam).then(then, () => {}).finally(() => { v._busy = false; }); };
+  return {
+    frame(vt) {
+      const s = scene.segAt(vt); if (!s) return null;
+      const want = s.src + (vt - s.t0) * plan.rate;
+      if (s !== cur) {
+        const prev = curV, other = prev === A ? B : A;
+        curV = other._cam === s.cam ? other : prev && prev._cam === s.cam ? prev : other;
+        if (prev && prev !== curV) prev.pause();
+        cur = s; started = false;
+        if (curV._cam !== s.cam) load(curV, s.cam);
+        const nx = plan.segs[plan.segs.indexOf(s) + 1], spare = curV === A ? B : A;
+        if (nx && spare._cam !== nx.cam) load(spare, nx.cam, () => { spare.currentTime = nx.src; });
+        else if (nx) { spare.pause(); spare.currentTime = nx.src; }
+      }
+      const v = curV;
+      if (!v._busy && v._cam === s.cam) {
+        if (!started) { if (Math.abs(v.currentTime - want) > 0.06) v.currentTime = want; v.playbackRate = plan.rate; v.play().catch(() => {}); started = true; }
+        else if (Math.abs(v.currentTime - want) > 0.3 && !v.seeking) v.currentTime = want;
+        if (v.readyState >= 2) scene.fctx.drawImage(v, 0, 0, FW, FH);
+      }
+      return scene.fcv;
+    },
+    stop() { A.pause(); B.pause(); cur = null; curV = null; }
+  };
+}
+
+/* ================= MP4 (gravador próprio) ================= */
+const te = new TextEncoder();
+function cat(parts) { let n = 0; for (const p of parts) n += p.length; const o = new Uint8Array(n); let k = 0; for (const p of parts) { o.set(p, k); k += p.length; } return o; }
+const U32 = n => new Uint8Array([n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255]);
+const U16 = n => new Uint8Array([n >> 8 & 255, n & 255]);
+const U8 = (...a) => new Uint8Array(a);
+const Z = n => new Uint8Array(n);
+const box = (type, ...p) => { const b = cat(p); return cat([U32(8 + b.length), te.encode(type), b]); };
+const fbox = (type, v, f, ...p) => box(type, U8(v, f >> 16 & 255, f >> 8 & 255, f & 255), ...p);
+const MATRIX = cat([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].map(U32));
+function u32s(arr, signed) { const o = new Uint8Array(arr.length * 4), dv = new DataView(o.buffer); arr.forEach((v, i) => signed ? dv.setInt32(i * 4, v) : dv.setUint32(i * 4, v >>> 0)); return o; }
+const desc = (tag, body) => cat([U8(tag, body.length), body]);
+function runs(arr) { const r = []; for (const v of arr) { if (r.length && r[r.length - 1][1] === v) r[r.length - 1][0]++; else r.push([1, v]); } return r; }
+function trak(t, offsets) {
+  const vid = t.kind === 'vide';
+  const tkhd = fbox('tkhd', 0, 3, U32(0), U32(0), U32(t.id), U32(0), U32(t.durMs), Z(8), U16(0), U16(0), U16(vid ? 0 : 0x100), U16(0), MATRIX, U32(vid ? t.w * 65536 : 0), U32(vid ? t.h * 65536 : 0));
+  const mdhd = fbox('mdhd', 0, 0, U32(0), U32(0), U32(t.ts), U32(t.durTs), U16(0x55c4), U16(0));
+  const hdlr = fbox('hdlr', 0, 0, U32(0), te.encode(t.kind), Z(12), te.encode(vid ? 'VideoHandler\0' : 'SoundHandler\0'));
+  const xmhd = vid ? fbox('vmhd', 0, 1, Z(8)) : fbox('smhd', 0, 0, Z(4));
+  const dinf = box('dinf', fbox('dref', 0, 0, U32(1), fbox('url ', 0, 1)));
+  const sttsR = runs(t.deltas);
+  const parts = [fbox('stsd', 0, 0, U32(1), t.entry), fbox('stts', 0, 0, U32(sttsR.length), u32s(sttsR.flat()))];
+  if (t.cts) { const r = runs(t.cts), neg = t.cts.some(x => x < 0); parts.push(fbox('ctts', neg ? 1 : 0, 0, U32(r.length), cat(r.map(([c, v]) => cat([U32(c), u32s([v], neg)]))))); }
+  if (t.keys) { const k = []; t.keys.forEach((x, i) => { if (x) k.push(i + 1); }); parts.push(fbox('stss', 0, 0, U32(k.length), u32s(k))); }
+  parts.push(fbox('stsc', 0, 0, U32(1), u32s([1, 1, 1])), fbox('stsz', 0, 0, U32(0), U32(t.sizes.length), u32s(t.sizes)), fbox('stco', 0, 0, U32(offsets.length), u32s(offsets)));
+  return box('trak', tkhd, box('mdia', mdhd, hdlr, box('minf', xmhd, dinf, box('stbl', ...parts))));
+}
+function annexbToAvc(chunks) {   // se o codificador entregar "Annex B": monta o avcC e troca os códigos de início por tamanhos
+  const nals = d => { const out = []; let i = 0, s = -1; while (i + 3 <= d.length) { const sc3 = d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 1, sc4 = d[i] === 0 && d[i + 1] === 0 && d[i + 2] === 0 && d[i + 3] === 1; if (sc3 || sc4) { if (s >= 0) out.push(d.subarray(s, i)); i += sc4 ? 4 : 3; s = i; } else i++; } if (s >= 0) out.push(d.subarray(s)); return out; };
+  let sps = null, pps = null;
+  const samples = chunks.map(c => { const ns = nals(c.d); ns.forEach(n => { const ty = n[0] & 31; if (ty === 7 && !sps) sps = n; if (ty === 8 && !pps) pps = n; }); return cat(ns.map(n => cat([U32(n.length), n]))); });
+  if (!sps || !pps) throw new Error('avc');
+  const avcC = cat([U8(1, sps[1], sps[2], sps[3], 0xff, 0xe1), U16(sps.length), sps, U8(1), U16(pps.length), pps]);
+  return { samples, avcC };
+}
+function muxMp4(v, a) {
+  // v: { w, h, fps, chunks:[{d, ts, key}], avcC }   a: { kind:'aac'|'mp3', sr, delta, samples:[Uint8Array], asc }
+  let vs = v.chunks.map(c => c.d), avcC = v.avcC;
+  if (!avcC) { const r = annexbToAvc(v.chunks); vs = r.samples; avcC = r.avcC; }
+  const vts = v.fps * 1000, fd = 1000, n = vs.length;
+  const pts = v.chunks.map(c => Math.round(c.ts * vts / 1e6));
+  const ordered = pts.every((p, i) => i === 0 || p > pts[i - 1]);
+  const cts = ordered ? null : pts.map((p, i) => p - i * fd);
+  const vt = { id: 1, kind: 'vide', w: v.w, h: v.h, ts: vts, durTs: n * fd, durMs: Math.round(n * 1000 / v.fps), deltas: new Array(n).fill(fd), sizes: vs.map(s => s.length), keys: v.chunks.map(c => c.key), cts,
+    entry: box('avc1', Z(6), U16(1), Z(16), U16(v.w), U16(v.h), U32(0x480000), U32(0x480000), U32(0), U16(1), Z(32), U16(0x18), U16(0xffff), box('avcC', avcC)) };
+  const tracks = [vt], lists = [vs];
+  if (a && a.samples.length) {
+    const oti = a.kind === 'mp3' ? 0x6b : 0x40, br = a.kind === 'mp3' ? 160000 : 160000;
+    const dcd = desc(4, cat([U8(oti, 0x15), U8(0, 0x18, 0), U32(br), U32(br), a.asc ? desc(5, a.asc) : Z(0)]));
+    const esds = fbox('esds', 0, 0, desc(3, cat([U16(2), U8(0), dcd, desc(6, U8(2))])));
+    const na = a.samples.length;
+    tracks.push({ id: 2, kind: 'soun', ts: a.sr, durTs: na * a.delta, durMs: Math.round(na * a.delta * 1000 / a.sr), deltas: new Array(na).fill(a.delta), sizes: a.samples.map(s => s.length),
+      entry: box('mp4a', Z(6), U16(1), Z(8), U16(2), U16(16), U16(0), U16(0), U32(a.sr * 65536), esds) });
+    lists.push(a.samples);
+  }
+  // intercala vídeo e áudio pela hora de cada amostra
+  const order = [];
+  tracks.forEach((t, ti) => { let acc = 0; t.deltas.forEach((d, i) => { order.push({ ti, i, time: acc / t.ts }); acc += d; }); });
+  order.sort((x, y) => x.time - y.time || x.ti - y.ti);
+  const rel = tracks.map(t => new Array(t.sizes.length)); let pos = 0;
+  for (const o of order) { rel[o.ti][o.i] = pos; pos += tracks[o.ti].sizes[o.i]; }
+  const durMs = Math.max(...tracks.map(t => t.durMs));
+  const ftyp = box('ftyp', te.encode('isom'), U32(512), te.encode('isomiso2avc1mp41'));
+  const moovOf = offs => box('moov', fbox('mvhd', 0, 0, U32(0), U32(0), U32(1000), U32(durMs), U32(0x10000), U16(0x100), Z(10), MATRIX, Z(24), U32(tracks.length + 1)), ...tracks.map((t, i) => trak(t, offs[i])));
+  const base = ftyp.length + moovOf(rel).length + 8;
+  const moov = moovOf(rel.map(r => r.map(x => x + base)));
+  const parts = [ftyp, moov, U32(8 + pos), te.encode('mdat')];
+  for (const o of order) parts.push(lists[o.ti][o.i]);
+  return new Blob(parts, { type: 'video/mp4' });
+}
+
+/* ================= Áudio do vídeo ================= */
+function pcm(buffer, skip) {
+  const L = buffer.getChannelData(0), R = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : L, n = L.length;
+  let peak = 0; for (let i = 0; i < n; i += 2) { const x = Math.abs(L[i]), y = Math.abs(R[i]); if (x > peak) peak = x; if (y > peak) peak = y; }
+  return { L, R, n, skip: skip || 0, gain: peak > 0 ? 0.89 / peak : 1, sr: buffer.sampleRate };
+}
+async function aacTrack(buffer) {
+  if (!window.AudioEncoder || !window.AudioData) return null;
+  const cfg = { codec: 'mp4a.40.2', sampleRate: buffer.sampleRate, numberOfChannels: 2, bitrate: 160000 };
+  try { const s = await AudioEncoder.isConfigSupported(cfg); if (!s || !s.supported) return null; } catch (e) { return null; }
+  const p = pcm(buffer, 1024), samples = []; let asc = null, err = null;
+  const enc = new AudioEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); samples.push(d); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !asc) asc = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
+  try {
+    enc.configure(cfg);
+    const N = 4096;
+    for (let i = p.skip; i < p.n; i += N) {
+      const len = Math.min(N, p.n - i), data = new Float32Array(len * 2);
+      for (let k = 0; k < len; k++) { data[k] = p.L[i + k] * p.gain; data[len + k] = p.R[i + k] * p.gain; }
+      enc.encode(new AudioData({ format: 'f32-planar', sampleRate: p.sr, numberOfFrames: len, numberOfChannels: 2, timestamp: Math.round((i - p.skip) / p.sr * 1e6), data }));
+      if (enc.encodeQueueSize > 20) await sleep(1);
+    }
+    await enc.flush(); enc.close();
+  } catch (e) { return null; }
+  if (err || !samples.length) return null;
+  if (!asc) { const fi = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].indexOf(p.sr); asc = U8((2 << 3) | (fi >> 1), ((fi & 1) << 7) | (2 << 3)); }
+  return { kind: 'aac', sr: p.sr, delta: 1024, samples, asc };
+}
+async function mp3Track(buffer) {
+  if (!window.lamejs) await loadScript('lame.min.js');
+  const p = pcm(buffer, 1105), enc = new window.lamejs.Mp3Encoder(2, p.sr, 160), parts = [], block = 1152;
+  const l16 = new Int16Array(block), r16 = new Int16Array(block);
+  for (let i = p.skip, k = 0; i < p.n; i += block, k++) {
+    const len = Math.min(block, p.n - i);
+    for (let j = 0; j < len; j++) { l16[j] = clamp(p.L[i + j] * p.gain * 32767, -32767, 32767); r16[j] = clamp(p.R[i + j] * p.gain * 32767, -32767, 32767); }
+    const out = enc.encodeBuffer(l16.subarray(0, len), r16.subarray(0, len)); if (out.length) parts.push(new Uint8Array(out));
+    if (k % 400 === 0) await sleep(0);
+  }
+  const last = enc.flush(); if (last.length) parts.push(new Uint8Array(last));
+  const bytes = cat(parts), samples = [], BR = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], SR = [44100, 48000, 32000];
+  let i = 0;
+  while (i + 4 <= bytes.length) {
+    if (bytes[i] === 0xff && (bytes[i + 1] & 0xfe) === 0xfa) {
+      const bri = bytes[i + 2] >> 4, sri = (bytes[i + 2] >> 2) & 3, pad = (bytes[i + 2] >> 1) & 1;
+      if (bri > 0 && bri < 15 && sri < 3) { const len = Math.floor(144 * BR[bri] * 1000 / SR[sri]) + pad; if (i + len <= bytes.length) { samples.push(bytes.subarray(i, i + len)); i += len; continue; } }
+    }
+    i++;
+  }
+  return samples.length ? { kind: 'mp3', sr: p.sr, delta: 1152, samples, asc: null } : null;
+}
+
+/* ================= Geração ================= */
+async function videoConfig() {
+  if (!window.VideoEncoder || !window.VideoFrame) return null;
+  const base = { width: W, height: H, bitrate: 2500000, framerate: FPS, avc: { format: 'avc' } };
+  for (const codec of ['avc1.42E01F', 'avc1.4D401F', 'avc1.640028', 'avc1.42E028']) {
+    for (const extra of [{}, { hardwareAcceleration: 'prefer-software' }]) {
+      const cfg = { ...base, codec, ...extra };
+      try { const s = await VideoEncoder.isConfigSupported(cfg); if (s && s.supported) return cfg; } catch (e) {}
+    }
+  }
+  return null;
+}
+async function renderMp4(plan, sheet, canvas, onProg, isCancelled) {
+  const scene = Scene(canvas, plan, sheet, Pool.imgs);
+  onProg('Gravando o som da bateria…', 0.02);
+  const { buffer } = await renderAudio(plan.score, plan.audioOpts);
+  const cfg = await videoConfig();
+  if (!cfg) return recordRealtime(plan, scene, buffer, onProg, isCancelled);
+  onProg('Preparando o áudio…', 0.05);
+  const audioTrack = (await aacTrack(buffer)) || (await mp3Track(buffer));
+  const chunks = []; let avcC = null, err = null;
+  const enc = new VideoEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); chunks.push({ d, ts: c.timestamp, key: c.type === 'key' }); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !avcC) avcC = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
+  enc.configure(cfg);
+  const frames = Math.ceil(buffer.duration * FPS), src = Offline(plan, scene);
+  for (let n = 0; n < frames; n++) {
+    if (err) throw err;
+    if (isCancelled()) { try { enc.close(); } catch (e) {} throw new Error('cancel'); }
+    const vt = n / FPS;
+    scene.draw(vt, await src(vt));
+    const fr = new VideoFrame(canvas, { timestamp: Math.round(n * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+    enc.encode(fr, { keyFrame: n % (FPS * 2) === 0 }); fr.close();
+    while (enc.encodeQueueSize > 4) await sleep(2);
+    if (n % 6 === 0) { onProg(`Filmando o baterista… ${Math.round(100 * n / frames)}%`, 0.08 + 0.88 * n / frames); await sleep(0); }
+  }
+  await enc.flush(); enc.close();
+  if (err) throw err;
+  onProg('Montando o MP4…', 0.98);
+  return { blob: muxMp4({ w: W, h: H, fps: FPS, chunks, avcC }, audioTrack), ext: 'mp4', seconds: buffer.duration };
+}
+async function recordRealtime(plan, scene, buffer, onProg, isCancelled) {
+  if (!window.MediaRecorder || !canvas_captureOk(scene)) throw new Error('semvideo');
+  const types = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+  if (!mime) throw new Error('semvideo');
+  const ac = audio(), dest = ac.createMediaStreamDestination(), node = ac.createBufferSource(), g = ac.createGain();
+  const p = pcm(buffer); g.gain.value = p.gain; node.buffer = buffer; node.connect(g); g.connect(dest);
+  const canvas = scene.ctx.canvas, stream = canvas.captureStream(FPS);
+  dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 3000000, audioBitsPerSecond: 160000 }), parts = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) parts.push(e.data); };
+  const stopped = new Promise(r => { rec.onstop = r; });
+  const live = Live(plan, scene);
+  scene.draw(0, null);
+  rec.start(500);
+  const t0 = ac.currentTime + 0.25; node.start(t0);
+  await new Promise(res => {
+    const step = () => {
+      const vt = ac.currentTime - t0;
+      if (isCancelled() || vt >= buffer.duration) { res(); return; }
+      scene.draw(Math.max(0, vt), vt > 0 ? live.frame(vt) : null);
+      onProg(`Filmando em tempo real… ${Math.round(100 * Math.max(0, vt) / buffer.duration)}%`, 0.08 + 0.9 * Math.max(0, vt) / buffer.duration);
+      requestAnimationFrame(step);
+    };
+    step();
+  });
+  live.stop(); try { node.stop(); } catch (e) {}
+  rec.stop(); await stopped;
+  if (isCancelled()) throw new Error('cancel');
+  const mp4 = mime.startsWith('video/mp4');
+  return { blob: new Blob(parts, { type: mp4 ? 'video/mp4' : 'video/webm' }), ext: mp4 ? 'mp4' : 'webm', seconds: buffer.duration };
+}
+function canvas_captureOk(scene) { return !!scene.ctx.canvas.captureStream; }
+
+/* ================= Tela "Vídeo com baterista" ================= */
+const UI = { plan: null, sheet: null, scene: null, prev: null, busy: false, cancel: false, last: null, lastUrl: null };
+const q = s => document.querySelector(s);
+function opts() {
+  const sc = S.score;
+  return { bpm: clamp(parseInt(q('#vdBpm').value, 10) || scoreBpm(sc), 20, 300), reps: +q('#vdReps').value || 1, countIn: q('#vdCount').checked, metro: q('#vdMetro').checked,
+    human: q('#vdHuman').checked, room: q('#vdRoom').checked, cut: q('#vdCut').value };
+}
+function rebuild() {
+  stopPreview();
+  const o = opts();
+  try {
+    UI.plan = makePlan(S.score, o); UI.plan.audioOpts = o;
+    UI.sheet = makeSheet(S.score);
+    if (Pool.imgs) { UI.scene = Scene(q('#vdCanvas'), UI.plan, UI.sheet, Pool.imgs); UI.scene.draw(Math.min(UI.plan.footStart + 0.6, UI.plan.total * 0.3), null); }
+    setState('');
+    return true;
+  } catch (e) {
+    UI.plan = null;
+    setState(e.message === 'vazio' ? 'A partitura está vazia: escreva algumas notas primeiro.' : e.message === 'longo' ? 'Ficou longo demais para um vídeo (mais de 8 minutos). Diminua as repetições.' : 'Não consegui preparar o vídeo desta partitura.', true);
+    return false;
+  }
+}
+function setState(t, err) { const st = q('#vdState'); st.textContent = t; st.className = 'pdfstate' + (err ? ' err' : ''); }
+function prog(t, f) { q('#vdProg').hidden = false; q('#vdBar').style.width = Math.round(clamp(f, 0, 1) * 100) + '%'; setState(t); }
+async function open() {
+  const sc = S.score, pb = sc.playback || {};
+  q('#vdBpm').value = scoreBpm(sc);
+  q('#vdReps').value = [1, 2, 4].includes(prefs.vdReps) ? String(prefs.vdReps) : '1';
+  q('#vdCount').checked = pb.countIn !== false; q('#vdMetro').checked = !!pb.metro;
+  q('#vdHuman').checked = prefs.human !== false; q('#vdRoom').checked = prefs.room !== false;
+  q('#vdKit').innerHTML = Object.entries(KITS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
+  q('#vdKit').value = kitId(); q('#vdCut').value = ['auto', '1', '2', 'front'].includes(prefs.vdCut) ? prefs.vdCut : 'auto';
+  q('#vdProg').hidden = true; setState('');
+  q('#vdResult').hidden = !UI.last || UI.last.scoreId !== sc.id || UI.last.modified !== sc.modified;
+  openSheet('#videoSheet');
+  const ac = audio(); if (ac) ensureKit(ac).catch(() => {});
+  const ld = q('#vdLoad'), ready = Pool.ready;
+  ld.hidden = ready; ld.textContent = 'Carregando o baterista…';
+  q('#vdPlay').disabled = !ready; q('#genVid').disabled = !ready;
+  try { await loadImages(); rebuild(); } catch (e) {}
+  if (ready) return;
+  try {
+    await loadAssets(f => { ld.textContent = `Carregando o baterista… ${Math.round(f * 100)}%`; });
+    ld.hidden = true; q('#vdPlay').disabled = false; q('#genVid').disabled = false;
+    if (!UI.scene) rebuild();
+  } catch (e) {
+    ld.textContent = 'Não consegui baixar os vídeos do baterista. Confira a internet e abra de novo.';
+  }
+}
+function stopPreview() {
+  const p = UI.prev; if (!p) return; UI.prev = null;
+  cancelAnimationFrame(p.raf); p.live.stop();
+  try { p.bus.master.gain.setTargetAtTime(0, p.ac.currentTime, 0.02); setTimeout(() => { try { p.bus.master.disconnect(); } catch (e) {} }, 200); } catch (e) {}
+  q('#vdPlay').textContent = '▶'; q('#vdPlay').setAttribute('aria-label', 'Ver prévia'); q('#vdPlay').classList.remove('on');
+}
+async function preview() {
+  if (UI.prev) { stopPreview(); return; }
+  if (UI.busy || !Pool.imgs || !UI.plan) return;
+  const ac = audio(); if (!ac) return;
+  const o = UI.plan.audioOpts; setKit(q('#vdKit').value);
+  q('#vdPlay').textContent = '■'; q('#vdPlay').setAttribute('aria-label', 'Parar prévia'); q('#vdPlay').classList.add('on');
+  try { await Promise.race([ensureKit(ac), sleep(9000)]); } catch (e) {}
+  const scene = UI.scene, live = Live(UI.plan, scene), bus = makeBus(ac, o.room), t0 = ac.currentTime + 0.3 + LEAD;
+  scheduleAll(ac, bus.input, UI.plan.tl, t0, { human: o.human });
+  const p = UI.prev = { ac, bus, live, raf: 0 };
+  const step = () => {
+    if (UI.prev !== p) return;
+    const vt = ac.currentTime - t0 + LEAD;
+    if (vt >= UI.plan.total) { stopPreview(); scene.draw(UI.plan.total - 0.01, null); return; }
+    scene.draw(Math.max(0, vt), vt >= UI.plan.footStart ? live.frame(vt) : null);
+    p.raf = requestAnimationFrame(step);
+  };
+  step();
+}
+async function generate() {
+  if (UI.busy) { UI.cancel = true; return; }
+  stopPreview();
+  const o = opts();
+  prefs.vdReps = o.reps; prefs.vdCut = o.cut; prefs.human = o.human; prefs.room = o.room; setKit(q('#vdKit').value); savePrefs();
+  if (!rebuild()) return;
+  UI.busy = true; UI.cancel = false; const btn = q('#genVid'); btn.textContent = 'Cancelar';
+  q('#vdResult').hidden = true; q('#vdPlay').disabled = true;
+  const t0 = performance.now();
+  try {
+    prog('Carregando os sons da bateria…', 0.01);
+    const ac = audio(); await ensureKit(ac || new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100));
+    await loadAssets(f => prog(`Carregando o baterista… ${Math.round(f * 100)}%`, 0.01));
+    const r = await renderMp4(UI.plan, UI.sheet, q('#vdCanvas'), prog, () => UI.cancel);
+    const name = safeTitle(S.score.title) + ` - ${o.bpm} bpm.${r.ext}`;
+    UI.last = { file: new File([r.blob], name, { type: r.blob.type }), scoreId: S.score.id, modified: S.score.modified };
+    if (UI.lastUrl) URL.revokeObjectURL(UI.lastUrl);
+    UI.lastUrl = URL.createObjectURL(r.blob);
+    const v = q('#vdOut'); v.src = UI.lastUrl;
+    const mins = Math.floor(r.seconds / 60), secs = Math.round(r.seconds % 60);
+    q('#vdInfo').textContent = `${name} · ${mins}:${String(secs).padStart(2, '0')} · ${(r.blob.size / 1048576).toFixed(1)} MB`;
+    q('#vdResult').hidden = false; q('#vdProg').hidden = true;
+    setState(`Vídeo pronto em ${Math.round((performance.now() - t0) / 1000)} s. Assista abaixo e toque em Enviar vídeo.`);
+    q('#vdResult').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  } catch (e) {
+    q('#vdProg').hidden = true;
+    const m = e && e.message;
+    setState(m === 'cancel' ? 'Você cancelou.' : m === 'vazio' ? 'A partitura está vazia: escreva algumas notas primeiro.' : m === 'semvideo' ? 'Este navegador não consegue gravar vídeo. No iPhone, atualize o iOS e use o Safari.' : m === 'rede' ? 'Não consegui baixar os vídeos do baterista. Confira a internet.' : 'Não foi possível gerar o vídeo neste aparelho.', m !== 'cancel');
+    if (window.console) console.error(e);
+  } finally {
+    UI.busy = false; btn.textContent = 'Gerar MP4'; q('#vdPlay').disabled = false;
+  }
+}
+async function deliver() {
+  if (!UI.last) return;
+  const f = UI.last.file;
+  if (typeof shareFile === 'function') {
+    const r = await shareFile(f);
+    setState(r === 'shared' ? 'Pronto.' : r === 'cancelled' ? 'Você cancelou. Toque em Enviar vídeo quando quiser.' : 'Vídeo aberto. Use o botão Compartilhar do iPhone para enviar ou salvar.');
+    return;
+  }
+  let dl = null; try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
+  if (!dl) { setState('Para salvar o vídeo, abra esta página no app Claude ou em claude.ai.', true); return; }
+  try { await dl.save({ filename: f.name, data: f }); setState('Vídeo salvo. Agora é só mandar para o aluno.'); }
+  catch (e) { const c = e && e.code; setState(c === 'declined' ? 'Você cancelou.' : c === 'rate_limited' ? 'Espere um instante e toque de novo.' : 'Não foi possível salvar aqui. Use o app instalado no iPhone para enviar o vídeo.', c !== 'declined'); }
+}
+let wired = false;
+function wire() {
+  if (wired) return; wired = true;
+  q('#vdPlay').addEventListener('click', preview);
+  q('#genVid').addEventListener('click', generate);
+  q('#sendVid').addEventListener('click', deliver);
+  ['#vdBpm', '#vdReps', '#vdCount', '#vdMetro', '#vdCut', '#vdHuman', '#vdRoom'].forEach(id => q(id).addEventListener('change', () => { if (!UI.busy && Pool.imgs) rebuild(); }));
+  q('#vdKit').addEventListener('change', () => { stopPreview(); setKit(q('#vdKit').value); savePrefs(); });
+  new MutationObserver(() => { if (q('#videoSheet').hidden) { stopPreview(); if (UI.busy) UI.cancel = true; } }).observe(q('#videoSheet'), { attributes: true, attributeFilter: ['hidden'] });
+}
+window.BSVideo = { open() { wire(); return open(); }, _test: { makePlan, makeSheet, Scene, Offline, Live, loadAssets, renderMp4, muxMp4, Pool, UI, aacTrack, mp3Track, videoConfig } };
+})();
+
+$('#expVideo').onclick = () => { $('#exportSheet').hidden = true; window.BSVideo.open(); };
 })();
 </script>
 </body>

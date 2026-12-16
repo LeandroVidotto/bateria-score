@@ -10,4 +10,6 @@ fórmulas de compasso (incluindo C e ¢), notas fantasma, acento e marcato, flam
 e impressão em PDF (A4 ou Carta). Funciona sem internet; as partituras ficam salvas no aparelho.
 
 **Áudio:** toque ▶ para ouvir com sons gravados de bateria acústica, ou use **Exportar › Ritmo em MP3** para gerar e enviar o MP3.
+**Vídeo:** **Exportar › Vídeo com baterista (MP4)** gera um vídeo 16:9 com o baterista tocando no andamento, a partitura com cursor e o kit visto de cima acendendo cada nota com a cor da mão. O MP4 é feito no próprio aparelho.
+
 Veja os créditos dos sons em [CREDITOS.md](CREDITOS.md).
