@@ -38,3 +38,4 @@ arquivo separado (`lame.min.js`). Site do LAME: https://lame.sourceforge.io
 
 ## Baterista 3D
 - Three.js r149 (three.min.js), © mrdoob e colaboradores, licença MIT.
+- Corpo humano do baterista 3D: malha base, esqueleto e pesos do MakeHuman (CC0 1.0), https://github.com/makehumancommunity/makehuman

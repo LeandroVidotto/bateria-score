@@ -419,7 +419,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
   </header>
 
   <main id="desk">
-    <div id="d3Panel" hidden><div class="d3bar"><b>Baterista 3D</b><button id="d3Play">▶ Tocar</button><span id="d3Cams"></span><span class="sp"></span><button id="d3Full" aria-label="Tela cheia">⤢</button><button id="d3Close" aria-label="Fechar">✕</button></div><div id="d3View"></div></div>
+    <div id="d3Panel" hidden><div class="d3bar"><b>Baterista 3D</b><button id="d3Play">▶ Tocar</button><button id="d3Speed" title="Câmera lenta: só a imagem, sem som">1×</button><button id="d3Col" class="on" title="Peça acende na cor da mão: direita laranja, esquerda azul, pé verde">Cores R/L</button><button id="d3Q">Alta</button><span id="d3Cams"></span><span class="sp"></span><button id="d3Full" aria-label="Tela cheia">⤢</button><button id="d3Close" aria-label="Fechar">✕</button></div><div id="d3View"></div></div>
     <div id="refPanel" hidden><div class="refbar"><b>Referência</b><span class="sp"></span><button id="refToggle">Ocultar</button><button id="refRemove">Remover</button></div><div class="refimg"><img id="refImg" alt="Imagem do ritmo para copiar"></div></div>
     <div class="gut paperwrap">
       <div class="notes">
@@ -2110,7 +2110,13 @@ function d3Hits(tl) {
   return out;
 }
 const D3_CAMS = [['auto', 'Automático'], ['aerea', 'Aérea'], ['frente', 'Frente'], ['maos', 'Mãos'], ['pegada', 'Pegada D'], ['pegadaE', 'Pegada E'], ['caixa', 'Caixa'], ['rosto', 'Rosto']];
-const D3 = { open: false, cam: 'auto' };
+const D3 = { open: false, cam: 'auto', speed: 1, colors: true, quality: 'alta', slow: null };
+function d3Source() {
+  if (D3.slow) { const t = (performance.now() / 1000 - D3.slow.start) * D3.speed; return { t: t % D3.slow.total, key: D3.slow.tl, hits: () => d3Hits(D3.slow.tl) }; }
+  return Player.playing && Player.tl && Player.ctx ? { t: Player.ctx.currentTime - Player.t0, key: Player.tl, hits: () => d3Hits(Player.tl) } : null;
+}
+function d3StartSlow() { if (Player.playing) stopPlayback(); const tl = buildTimelineAll(S.score, { from: 0, reps: 1, countIn: false, metro: false, bpm: S.practice ? S.practice.bpm : undefined }); if (!tl || !tl.items.length) return; D3.slow = { start: performance.now() / 1000, tl, total: tl.total + 0.8 }; }
+
 function d3CamButtons() {
   $('#d3Cams').innerHTML = D3_CAMS.map(([k, l]) => `<button data-cam="${k}" class="${D3.cam === k ? 'on' : ''}">${l}</button>`).join(' ') + (D3.cam === 'livre' ? ' <button class="on" data-cam="livre">Livre</button>' : '');
 }
@@ -2126,14 +2132,14 @@ async function openDrummer3D() {
   v.innerHTML = '';
   try {
     Drummer3D.mount(v, { camera: D3.cam, onCamera: c => { D3.cam = c; d3CamButtons(); } });
-    Drummer3D.follow(() => Player.playing && Player.tl && Player.ctx ? { t: Player.ctx.currentTime - Player.t0, key: Player.tl, hits: () => d3Hits(Player.tl) } : null);
+    Drummer3D.follow(d3Source); Drummer3D.setOptions({ colors: D3.colors, quality: D3.quality });
   } catch (e) { v.innerHTML = '<div class="d3msg">Este aparelho não conseguiu abrir o 3D (WebGL).</div>'; }
 }
 function closeDrummer3D() {
-  D3.open = false; $('#d3Panel').hidden = true; $('#d3Panel').classList.remove('full'); $('#d3Btn').classList.remove('on');
+  D3.open = false; D3.slow = null; $('#d3Panel').hidden = true; $('#d3Panel').classList.remove('full'); $('#d3Btn').classList.remove('on');
   if (window.Drummer3D) Drummer3D.unmount();
 }
-function d3SyncPlay() { const b = $('#d3Play'); if (b) b.textContent = Player.playing ? '■ Parar' : '▶ Tocar'; }
+function d3SyncPlay() { const b = $('#d3Play'); if (b) b.textContent = (Player.playing || D3.slow) ? '■ Parar' : '▶ Tocar'; }
 
 async function startPlayback() {
   const ac = audio();
@@ -2823,7 +2829,11 @@ function buildPalette() {
   $('#d3Btn').onclick = () => { if (D3.open) closeDrummer3D(); else openDrummer3D(); };
   $('#d3Close').onclick = closeDrummer3D;
   $('#d3Full').onclick = () => $('#d3Panel').classList.toggle('full');
-  $('#d3Play').onclick = () => { if (Player.playing) stopPlayback(); else startPlayback(); };
+  $('#d3Play').onclick = () => { if (D3.slow) { D3.slow = null; } else if (Player.playing) stopPlayback(); else if (D3.speed < 1) d3StartSlow(); else startPlayback(); d3SyncPlay(); };
+  $('#d3Speed').onclick = () => { D3.speed = D3.speed === 1 ? 0.5 : D3.speed === 0.5 ? 0.25 : 1; $('#d3Speed').textContent = D3.speed === 1 ? '1×' : D3.speed === 0.5 ? '½×' : '¼×'; $('#d3Speed').classList.toggle('on', D3.speed < 1);
+    if (D3.speed === 1) D3.slow = null; else if (D3.slow) { const now = performance.now() / 1000; D3.slow.start = now; } d3SyncPlay(); };
+  $('#d3Col').onclick = () => { D3.colors = !D3.colors; $('#d3Col').classList.toggle('on', D3.colors); if (window.Drummer3D) Drummer3D.setOptions({ colors: D3.colors }); };
+  $('#d3Q').onclick = () => { D3.quality = D3.quality === 'alta' ? 'leve' : 'alta'; $('#d3Q').textContent = D3.quality === 'alta' ? 'Alta' : 'Leve'; if (window.Drummer3D) Drummer3D.setOptions({ quality: D3.quality }); };
   $('#d3Cams').onclick = e => { const b = e.target.closest('[data-cam]'); if (!b) return; D3.cam = b.dataset.cam; if (window.Drummer3D) Drummer3D.setCamera(D3.cam); d3CamButtons(); };
   setInterval(() => { if (D3.open) d3SyncPlay(); }, 300);
 }
