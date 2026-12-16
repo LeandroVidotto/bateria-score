@@ -386,65 +386,6 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 .ex-lh .who { display: block; font-size: 13px; font-weight: 600; color: var(--fg); margin: 1px 0; }
 .ex-kind { display: inline-block; font-size: 12px; font-weight: 700; background: var(--chip); border-radius: 6px; padding: 3px 8px; margin-bottom: 8px; color: var(--muted); }
 
-/* Baterista 3D */
-#d3Panel { position: sticky; top: 0; z-index: 7; background: #0d0705; color: #f3e7dc; border-bottom: 1px solid #000; }
-#d3Panel .d3bar { display: flex; align-items: center; gap: 6px; padding: 6px max(10px, env(safe-area-inset-left, 0px)); font-size: 13px; overflow-x: auto; scrollbar-width: none; }
-#d3Panel .d3bar::-webkit-scrollbar { display: none; }
-#d3Panel .d3bar b { white-space: nowrap; margin-right: 4px; }
-#d3Panel .d3bar button { flex: none; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: inherit; border-radius: 999px; padding: 5px 11px; font: inherit; font-weight: 600; cursor: pointer; }
-#d3Panel .d3bar button.on { background: #e8a24a; border-color: #e8a24a; color: #1a0d05; }
-#d3Panel .d3bar .sp { flex: 1 0 8px; }
-#d3Cams { display: flex; gap: 6px; flex: none; }
-#d3View { position: relative; height: min(46vh, 430px); }
-#d3View .d3msg { position: absolute; inset: 0; display: grid; place-items: center; font-size: 14px; opacity: .8; text-align: center; padding: 20px; }
-#d3View::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.45) 100%); }
-#d3Panel.full { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; }
-#d3Panel.full #d3View { flex: 1; height: auto; }
-/* Estúdio 360° */
-#d3Panel.studio { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #14171c; color: #dfe6ee; }
-#d3Panel.studio .d3bar { display: none; }
-#d3Panel.studio #d3View { flex: 1; height: auto; }
-#d3Panel.studio #d3View::after { background: none; }
-#d3Studio { display: none; }
-#d3Panel.studio #d3Studio { display: block; }
-#d3Studio .sbox { position: absolute; z-index: 3; background: rgba(28,33,41,.86); border: 1px solid rgba(160,180,205,.22); border-radius: 10px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); box-shadow: 0 6px 22px rgba(0,0,0,.35); }
-#d3Studio h4 { margin: 0; padding: 9px 12px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; border-bottom: 1px solid rgba(160,180,205,.16); }
-#d3Studio button { font: inherit; color: inherit; background: rgba(255,255,255,.05); border: 1px solid rgba(160,180,205,.25); border-radius: 7px; padding: 6px 10px; cursor: pointer; }
-#d3Studio button.on { background: rgba(120,170,230,.28); border-color: rgba(150,195,255,.7); }
-#d3Studio .stitle { top: max(8px, env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); padding: 6px 14px; font-weight: 700; font-size: 14px; letter-spacing: .05em; white-space: nowrap; display: flex; gap: 10px; align-items: center; }
-#d3Studio .stools { top: calc(max(8px, env(safe-area-inset-top, 0px)) + 44px); left: 50%; transform: translateX(-50%); display: flex; gap: 6px; padding: 6px; max-width: calc(100vw - 16px); overflow-x: auto; scrollbar-width: none; }
-#d3Studio .stools button { white-space: nowrap; font-size: 13px; }
-#d3Studio .sleft { left: 10px; top: 112px; width: 200px; }
-#d3Studio .sright { right: 10px; top: 112px; width: 230px; max-height: calc(100% - 210px); overflow: auto; }
-#d3Studio .sleft .list, #d3Studio .sright .list { display: grid; gap: 6px; padding: 10px; }
-#d3Studio .sleft .list button { text-align: left; font-size: 13px; }
-#d3Studio label { display: grid; gap: 4px; font-size: 12px; opacity: .92; }
-#d3Studio input[type=range] { width: 100%; accent-color: #8fb8ea; }
-#d3Studio .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-#d3Studio .sbottom { left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom, 0px)); width: min(760px, calc(100vw - 20px)); display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
-#d3Studio .sbottom .rule { flex: 1; display: grid; gap: 2px; }
-#d3Studio .sbottom .ticks { display: flex; justify-content: space-between; font-size: 11px; opacity: .75; }
-#d3Studio .sbottom b { font-size: 11px; line-height: 1.15; letter-spacing: .04em; white-space: nowrap; }
-#d3Studio .scross { display: none; }
-#stVideo { position: absolute; inset: 0; z-index: 2; background: #0e1013; display: none; }
-#stVideo.show { display: block; }
-#stVideo video { width: 100%; height: 100%; object-fit: contain; background: #0e1013; }
-#stVideo .vbadge { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; background: rgba(0,0,0,.6); color: #e8eef6; font-size: 12px; padding: 5px 10px; border-radius: 999px; white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; }
-#stVideo .vstrip { position: absolute; left: 50%; transform: translateX(-50%); bottom: 72px; display: flex; gap: 6px; max-width: calc(100% - 20px); overflow-x: auto; padding: 4px; scrollbar-width: none; }
-#stVideo .vstrip button { flex: none; padding: 0; border-radius: 6px; overflow: hidden; border: 2px solid transparent; background: #000; cursor: pointer; position: relative; }
-#stVideo .vstrip button.on { border-color: #8fb8ea; }
-#stVideo .vstrip img { display: block; width: 96px; height: 55px; object-fit: cover; }
-#stVideo .vstrip span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9.5px; background: rgba(0,0,0,.6); color: #fff; padding: 1px 3px; text-align: left; white-space: nowrap; overflow: hidden; }
-#d3Panel.studio.vid .sleft, #d3Panel.studio.vid .sright, #d3Panel.studio.vid .sbottom, #d3Panel.studio.vid [data-mode], #d3Panel.studio.vid #stSpin, #d3Panel.studio.vid #stExplode, #d3Panel.studio.vid #stViews, #d3Panel.studio.vid #stParams { display: none !important; }
-
-@media (max-width: 760px) {
-  #d3Studio .sleft, #d3Studio .sright { display: none; top: 104px; left: 8px; right: 8px; width: auto; max-height: calc(100% - 200px); overflow: auto; }
-  #d3Studio .sleft.show, #d3Studio .sright.show { display: block; }
-  #d3Studio .scross { display: inline-block; }
-  #d3Studio .stitle { font-size: 12px; }
-  #d3Studio .sbottom b { display: none; }
-}
-
 </style>
 
 </head>
@@ -458,39 +399,13 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <button class="icon" id="undoBtn" aria-label="Desfazer"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
       <button class="icon" id="redoBtn" aria-label="Refazer"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
       <button class="icon" id="studyBtn" aria-label="Cronograma de estudo"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14l2.2 2.2L16 12.5"/></svg></button>
-      <button class="icon" id="d3Btn" aria-label="Baterista 3D"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.4"/><path d="M8 21v-5l-2.5-4.5M16 21v-5l2.5-4.5M8.5 9.5h7l-1 6h-5z"/><path d="M3 9.5 6.5 12M21 9.5 17.5 12"/></svg></button>
+      <button class="icon" id="b3Btn" aria-label="Bateria 3D" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.4" r="2.2"/><path d="M7.6 12.2c.7-2.9 2.2-4.4 4.4-4.4s3.7 1.5 4.4 4.4"/><ellipse cx="12" cy="15" rx="6.5" ry="2.1"/><path d="M5.5 15v3.3c0 1.2 2.9 2.1 6.5 2.1s6.5-.9 6.5-2.1V15"/><path d="m4.2 10.2 4.3 3.4M19.8 10.2l-4.3 3.4"/></svg></button>
       <button class="pdf" id="printBtn" aria-label="Exportar PDF ou MP3"><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg><span>Exportar</span></button>
     </div>
   </header>
 
   <main id="desk">
-    <div id="d3Panel" hidden><div class="d3bar"><b>Baterista 3D</b><button id="d3Play">▶ Tocar</button><button id="d3Speed" title="Câmera lenta: só a imagem, sem som">1×</button><button id="d3Col" class="on" title="Peça acende na cor da mão: direita laranja, esquerda azul, pé verde">Cores R/L</button><button id="d3Q">Alta</button><span id="d3Cams"></span><span class="sp"></span><button id="d3StudioBtn" title="Visualizador 360°">Estúdio 360°</button><button id="d3Full" aria-label="Tela cheia">⤢</button><button id="d3Close" aria-label="Fechar">✕</button></div><div id="d3View"></div><div id="stVideo"><video id="stVid" muted playsinline loop preload="none"></video><div class="vbadge">Vídeo ilustrativo: não acompanha as notas. Para estudar a execução, use o 3D.</div><div class="vstrip"><button data-vid="01"><img src="videos/drummer-video-01.jpg" alt="" loading="lazy"><span>Frente aberta</span></button><button data-vid="02"><img src="videos/drummer-video-02.jpg" alt="" loading="lazy"><span>Frente, de perto</span></button><button data-vid="03"><img src="videos/drummer-video-03.jpg" alt="" loading="lazy"><span>Frente ao longe</span></button><button data-vid="04"><img src="videos/drummer-video-04.jpg" alt="" loading="lazy"><span>Por cima do ombro</span></button><button data-vid="05"><img src="videos/drummer-video-05.jpg" alt="" loading="lazy"><span>Volta 360°</span></button><button data-vid="06"><img src="videos/drummer-video-06.jpg" alt="" loading="lazy"><span>Kit inteiro</span></button><button data-vid="07"><img src="videos/drummer-video-07.jpg" alt="" loading="lazy"><span>Frente ampla</span></button><button data-vid="08"><img src="videos/drummer-video-08.jpg" alt="" loading="lazy"><span>De cima</span></button><button data-vid="09"><img src="videos/drummer-video-09.jpg" alt="" loading="lazy"><span>Frente, de perto 2</span></button><button data-vid="10"><img src="videos/drummer-video-10.jpg" alt="" loading="lazy"><span>Lateral</span></button><button data-vid="11"><img src="videos/drummer-video-11.jpg" alt="" loading="lazy"><span>Frente média</span></button><button data-vid="12"><img src="videos/drummer-video-12.jpg" alt="" loading="lazy"><span>Lateral, chimbal</span></button></div></div><div id="d3Studio">
-  <div class="sbox stitle">ESTÚDIO 360° · BATERISTA VIRTUAL <button id="stExit">✕ Sair</button></div>
-  <div class="sbox stools">
-    <button data-mode="orbit" class="on">⟳ Orbitar</button><button id="stSpin">↻ Girar 360°</button><button data-mode="pan">✥ Mover</button><button data-mode="zoom">⌕ Zoom</button>
-    <button id="stExplode">⇱ Explodir peças</button><button id="stViews" class="scross">▦ Vistas</button><button id="stParams" class="scross">☰ Ajustes</button><button id="stVidBtn">🎬 Vídeo real</button><button id="stPlay">▶ Tocar partitura</button>
-  </div>
-  <div class="sbox sleft"><h4>Vistas</h4><div class="list">
-    <button data-v="0,12">Frente (0°)</button><button data-v="45,14">3/4 perspectiva (45°)</button><button data-v="90,8">Perfil esquerdo (90°)</button>
-    <button data-v="270,8">Perfil direito (270°)</button><button data-v="0,88">De cima (vista superior)</button><button data-v="180,16">Atrás (180° · vista do baterista)</button>
-    <button data-cam="maos">Mãos de perto</button><button data-cam="pegada">Pegada direita</button><button data-cam="pegadaE">Pegada esquerda</button></div></div>
-  <div class="sbox sright"><h4>Parâmetros</h4><div class="list">
-    <label>Rotação 360° <input type="range" id="stYaw" min="0" max="360" value="0"></label>
-    <label>Inclinação da câmera <input type="range" id="stPitch" min="0" max="89" value="12"></label>
-    <label>Distância <input type="range" id="stDist" min="12" max="55" value="33"></label>
-    <label>Luz <input type="range" id="stLight" min="30" max="160" value="100"></label>
-    <label>Explodir peças <input type="range" id="stEx" min="0" max="100" value="0"></label>
-    <div class="chk"><button id="stWire">Wireframe</button><button id="stCol" class="on">Cores R/L</button></div>
-    <div class="chk"><button id="stLook" class="on">Visual da foto</button><button id="stSpeed">Imagem 1×</button></div>
-    <h4 style="padding:8px 0 2px;border:0">Peças</h4>
-    <label class="chk"><input type="checkbox" data-part="snare" checked> Caixa</label><label class="chk"><input type="checkbox" data-part="bass" checked> Bumbo</label>
-    <label class="chk"><input type="checkbox" data-part="rack" checked> Tons</label><label class="chk"><input type="checkbox" data-part="floor" checked> Surdos</label>
-    <label class="chk"><input type="checkbox" data-part="cymbals" checked> Pratos</label><label class="chk"><input type="checkbox" data-part="hardware" checked> Ferragens</label>
-    <label class="chk"><input type="checkbox" data-part="drummer" checked> Baterista</label></div></div>
-  <div class="sbox sbottom"><b>ROTAÇÃO<br>INTERATIVA</b><div class="rule"><div class="ticks"><span>0°</span><span>90°</span><span>180°</span><span>270°</span><span>360°</span></div><input type="range" id="stYaw2" min="0" max="360" value="0"></div>
-    <button id="stGo" title="Girar">▶</button><button id="stPause" title="Pausar">❚❚</button><button id="stReset" title="Voltar à frente">⟲</button></div>
-</div>
-</div>
+    
     <div id="refPanel" hidden><div class="refbar"><b>Referência</b><span class="sp"></span><button id="refToggle">Ocultar</button><button id="refRemove">Remover</button></div><div class="refimg"><img id="refImg" alt="Imagem do ritmo para copiar"></div></div>
     <div class="gut paperwrap">
       <div class="notes">
@@ -2205,108 +2120,17 @@ function scheduleAll(ac, dest, tl, t0, opt) {
 }
 const soundPrefs = () => ({ human: prefs.human !== false, room: prefs.room !== false });
 
-/* ================= Baterista 3D ================= */
-// notas da linha do tempo -> golpes para o baterista virtual (mesmos tempos e intensidades do áudio)
-function d3Hits(tl) {
-  const out = []; let dyn = 0.9;
-  for (const it of tl.items) {
-    const e = it.e; if (!e) continue;
-    if (e.dyn && DYN_MUL[e.dyn]) dyn = DYN_MUL[e.dyn];
-    if (isRest(e)) continue;
-    const base = e.accent !== 'none' ? 1.12 : 0.75;
-    for (const n of e.notes) {
-      if (it.skip.includes(n.inst)) continue;
-      out.push({ t: it.t, inst: n.inst, vel: n.ghost ? 0.2 : base * dyn, stk: e.sticking === 'R' || e.sticking === 'L' ? e.sticking : null });
-      if (e.ornament === 'flam' || e.ornament === 'drag') out.push({ t: it.t - 0.03, inst: n.inst, vel: 0.2, stk: e.sticking === 'R' ? 'L' : e.sticking === 'L' ? 'R' : null });
-    }
+/* ================= Bateria 3D: o baterista toca a partitura aberta ================= */
+async function openB3() {
+  if (window.Bateria3D && Bateria3D.isOpen()) { Bateria3D.close(); return; }
+  if (!window.THREE || !window.Bateria3D) {
+    flash('Carregando a bateria 3D…');
+    try { if (!window.THREE) await loadScript('three.min.js'); if (!window.Bateria3D) await loadScript('bateria3d.js'); }
+    catch (e) { msg('Não foi possível carregar a bateria 3D. Confira a internet e tente de novo.'); return; }
   }
-  return out;
+  Bateria3D.open({ host: $('#desk'), btn: $('#b3Btn'), player: Player, play: startPlayback, stop: stopPlayback,
+    preview: inst => previewInst(inst), loops: () => !!(S.practice || (S.score.playback && S.score.playback.loop)), dyn: DYN_MUL });
 }
-const D3_CAMS = [['auto', 'Automático'], ['aerea', 'Aérea'], ['frente', 'Frente'], ['maos', 'Mãos'], ['pegada', 'Pegada D'], ['pegadaE', 'Pegada E'], ['caixa', 'Caixa'], ['rosto', 'Rosto']];
-const D3 = { open: false, cam: 'auto', speed: 1, colors: true, quality: 'alta', slow: null, studio: false, look: 'foto' };
-/* ---- Estúdio 360° ---- */
-function d3VideoMode(on) {
-  const p = $('#d3Panel'), box = $('#stVideo'), v = $('#stVid'); p.classList.toggle('vid', on); box.classList.toggle('show', on); $('#stVidBtn').classList.toggle('on', on);
-  $('#stVidBtn').textContent = on ? '◧ Voltar ao 3D' : '🎬 Vídeo real';
-  if (on) { if (!v.src) d3VideoPick('01'); else v.play().catch(() => {}); } else v.pause();
-}
-function d3VideoPick(n) {
-  const v = $('#stVid'); v.src = 'videos/drummer-video-' + n + '.mp4'; v.play().catch(() => {});
-  $('#stVideo').querySelectorAll('[data-vid]').forEach(b => b.classList.toggle('on', b.dataset.vid === n));
-}
-
-function d3StudioOpen() {
-  const p = $('#d3Panel'); p.classList.add('studio'); p.classList.remove('full'); D3.studio = true;
-  const go = () => { if (!window.Drummer3D || !Drummer3D.state.mounted) return setTimeout(go, 200); Drummer3D.setViewer(true); Drummer3D.setLook(D3.look); d3StudioSync(); };
-  if (!D3.open) openDrummer3D().then(go); else go();
-}
-function d3StudioClose() { d3VideoMode(false); const p = $('#d3Panel'); p.classList.remove('studio'); D3.studio = false; if (window.Drummer3D) { Drummer3D.setSpin(0); Drummer3D.setExplode(0); Drummer3D.setWire(false); Drummer3D.setViewer(false); Drummer3D.setLook('leandro'); Drummer3D.setCamera(D3.cam = 'auto'); } $('#stEx').value = 0; $('#stWire').classList.remove('on'); }
-function d3StudioSync() {
-  if (!D3.studio || !window.Drummer3D) return; const v = Drummer3D.getView(); if (v) { const d = Math.round(v.deg); if (document.activeElement !== $('#stYaw')) $('#stYaw').value = d; if (document.activeElement !== $('#stYaw2')) $('#stYaw2').value = d; }
-  $('#stPlay').textContent = (Player.playing || D3.slow) ? '■ Parar' : '▶ Tocar partitura';
-}
-function d3StudioWire() {
-  const sv = () => { const v = Drummer3D.getView() || { pitch: 12, dist: 3.3 }; return v; };
-  $('#d3Studio').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b || !window.Drummer3D) return;
-    if (b.dataset.mode) { Drummer3D.setDragMode(b.dataset.mode); $('#d3Studio').querySelectorAll('[data-mode]').forEach(x => x.classList.toggle('on', x === b)); }
-    if (b.dataset.v) { const [a, pch] = b.dataset.v.split(',').map(Number); Drummer3D.setSpin(0); $('#stSpin').classList.remove('on'); Drummer3D.setView(a, pch, +$('#stDist').value / 10); $('#stPitch').value = pch; $('.sleft').classList.remove('show'); }
-    if (b.dataset.cam) { Drummer3D.setSpin(0); Drummer3D.setCamera(b.dataset.cam); $('.sleft').classList.remove('show'); }
-  });
-  const spin = on => { Drummer3D.setSpin(on ? 0.45 : 0); $('#stSpin').classList.toggle('on', on); };
-  $('#stSpin').onclick = () => spin(!$('#stSpin').classList.contains('on'));
-  $('#stGo').onclick = () => spin(true); $('#stPause').onclick = () => spin(false);
-  $('#stReset').onclick = () => { spin(false); Drummer3D.setView(0, 12, 3.3); $('#stPitch').value = 12; $('#stDist').value = 33; };
-  $('#stExplode').onclick = () => { const on = !$('#stExplode').classList.contains('on'); $('#stExplode').classList.toggle('on', on); $('#stEx').value = on ? 100 : 0; Drummer3D.setExplode(on ? 1 : 0); };
-  $('#stEx').oninput = e => { Drummer3D.setExplode(e.target.value / 100); $('#stExplode').classList.toggle('on', e.target.value > 2); };
-  const yaw = e => { spin(false); const v = sv(); Drummer3D.setView(+e.target.value, v.pitch, v.dist); };
-  $('#stYaw').oninput = yaw; $('#stYaw2').oninput = yaw;
-  $('#stPitch').oninput = e => { const v = Drummer3D.getView() || { deg: 0, dist: 3.3 }; Drummer3D.setView(v.deg, +e.target.value, v.dist); };
-  $('#stDist').oninput = e => { const v = Drummer3D.getView() || { deg: 0, pitch: 12 }; Drummer3D.setView(v.deg, v.pitch, e.target.value / 10); };
-  $('#stLight').oninput = e => Drummer3D.setLight(e.target.value / 100);
-  $('#stWire').onclick = () => { const on = !$('#stWire').classList.contains('on'); $('#stWire').classList.toggle('on', on); $('#stWire').textContent = on ? 'Sombreado' : 'Wireframe'; Drummer3D.setWire(on); };
-  $('#stCol').onclick = () => { D3.colors = !D3.colors; $('#stCol').classList.toggle('on', D3.colors); $('#d3Col').classList.toggle('on', D3.colors); Drummer3D.setOptions({ colors: D3.colors }); };
-  $('#stLook').onclick = () => { D3.look = D3.look === 'foto' ? 'leandro' : 'foto'; $('#stLook').classList.toggle('on', D3.look === 'foto'); $('#stLook').textContent = D3.look === 'foto' ? 'Visual da foto' : 'Visual Leandro'; Drummer3D.setLook(D3.look); };
-  $('#stSpeed').onclick = () => { $('#d3Speed').click(); $('#stSpeed').textContent = 'Imagem ' + $('#d3Speed').textContent; };
-  $('#stPlay').onclick = () => { $('#d3Play').click(); d3StudioSync(); };
-  $('#stExit').onclick = d3StudioClose;
-  $('#stVidBtn').onclick = () => d3VideoMode(!$('#stVideo').classList.contains('show'));
-  $('#stVideo').addEventListener('click', e => { const b = e.target.closest('[data-vid]'); if (b) d3VideoPick(b.dataset.vid); });
-  $('#stViews').onclick = () => { $('.sleft').classList.toggle('show'); $('.sright').classList.remove('show'); };
-  $('#stParams').onclick = () => { $('.sright').classList.toggle('show'); $('.sleft').classList.remove('show'); };
-  $('#d3Studio').querySelectorAll('[data-part]').forEach(c => { c.onchange = () => Drummer3D.setPart(c.dataset.part, c.checked); });
-  setInterval(d3StudioSync, 250);
-}
-
-function d3Source() {
-  if (D3.slow) { const t = (performance.now() / 1000 - D3.slow.start) * D3.speed; return { t: t % D3.slow.total, key: D3.slow.tl, hits: () => d3Hits(D3.slow.tl) }; }
-  return Player.playing && Player.tl && Player.ctx ? { t: Player.ctx.currentTime - Player.t0, key: Player.tl, hits: () => d3Hits(Player.tl) } : null;
-}
-function d3StartSlow() { if (Player.playing) stopPlayback(); const tl = buildTimelineAll(S.score, { from: 0, reps: 1, countIn: false, metro: false, bpm: S.practice ? S.practice.bpm : undefined }); if (!tl || !tl.items.length) return; D3.slow = { start: performance.now() / 1000, tl, total: tl.total + 0.8 }; }
-
-function d3CamButtons() {
-  $('#d3Cams').innerHTML = D3_CAMS.map(([k, l]) => `<button data-cam="${k}" class="${D3.cam === k ? 'on' : ''}">${l}</button>`).join(' ') + (D3.cam === 'livre' ? ' <button class="on" data-cam="livre">Livre</button>' : '');
-}
-async function openDrummer3D() {
-  const p = $('#d3Panel'); p.hidden = false; D3.open = true; $('#d3Btn').classList.add('on');
-  const v = $('#d3View'); d3CamButtons();
-  if (!window.THREE || !window.Drummer3D) {
-    v.innerHTML = '<div class="d3msg">Montando o estúdio…</div>';
-    try { if (!window.THREE) await loadScript('three.min.js'); if (!window.Drummer3D) await loadScript('drummer3d.js'); }
-    catch (e) { v.innerHTML = '<div class="d3msg">Não consegui carregar o 3D. Confira a conexão e tente de novo.</div>'; return; }
-  }
-  if (!D3.open) return;
-  v.innerHTML = '';
-  try {
-    Drummer3D.mount(v, { camera: D3.cam, onCamera: c => { D3.cam = c; d3CamButtons(); } });
-    Drummer3D.follow(d3Source); Drummer3D.setOptions({ colors: D3.colors, quality: D3.quality }); Drummer3D.setLook(D3.studio ? D3.look : 'leandro');
-  } catch (e) { v.innerHTML = '<div class="d3msg">Este aparelho não conseguiu abrir o 3D (WebGL).</div>'; }
-}
-function closeDrummer3D() {
-  if ($('#stVideo')) d3VideoMode(false); D3.open = false; D3.slow = null; D3.studio = false; $('#d3Panel').classList.remove('studio'); $('#d3Panel').hidden = true; $('#d3Panel').classList.remove('full'); $('#d3Btn').classList.remove('on');
-  if (window.Drummer3D) Drummer3D.unmount();
-}
-function d3SyncPlay() { const b = $('#d3Play'); if (b) b.textContent = (Player.playing || D3.slow) ? '■ Parar' : '▶ Tocar'; }
 
 async function startPlayback() {
   const ac = audio();
@@ -2993,17 +2817,7 @@ function buildPalette() {
   $('#zoomIn').onclick = () => setZoom(S.zoom + 1);
   $('#zoomOut').onclick = () => setZoom(S.zoom - 1);
   $('#playBtn').onclick = () => { if (Player.playing) stopPlayback(); else startPlayback(); };
-  $('#d3Btn').onclick = () => { if (D3.open) closeDrummer3D(); else openDrummer3D(); };
-  $('#d3Close').onclick = closeDrummer3D;
-  $('#d3StudioBtn').onclick = d3StudioOpen; d3StudioWire();
-  $('#d3Full').onclick = () => $('#d3Panel').classList.toggle('full');
-  $('#d3Play').onclick = () => { if (D3.slow) { D3.slow = null; } else if (Player.playing) stopPlayback(); else if (D3.speed < 1) d3StartSlow(); else startPlayback(); d3SyncPlay(); };
-  $('#d3Speed').onclick = () => { D3.speed = D3.speed === 1 ? 0.5 : D3.speed === 0.5 ? 0.25 : 1; $('#d3Speed').textContent = D3.speed === 1 ? '1×' : D3.speed === 0.5 ? '½×' : '¼×'; $('#d3Speed').classList.toggle('on', D3.speed < 1);
-    if (D3.speed === 1) D3.slow = null; else if (D3.slow) { const now = performance.now() / 1000; D3.slow.start = now; } d3SyncPlay(); };
-  $('#d3Col').onclick = () => { D3.colors = !D3.colors; $('#d3Col').classList.toggle('on', D3.colors); if (window.Drummer3D) Drummer3D.setOptions({ colors: D3.colors }); };
-  $('#d3Q').onclick = () => { D3.quality = D3.quality === 'alta' ? 'leve' : 'alta'; $('#d3Q').textContent = D3.quality === 'alta' ? 'Alta' : 'Leve'; if (window.Drummer3D) Drummer3D.setOptions({ quality: D3.quality }); };
-  $('#d3Cams').onclick = e => { const b = e.target.closest('[data-cam]'); if (!b) return; D3.cam = b.dataset.cam; if (window.Drummer3D) Drummer3D.setCamera(D3.cam); d3CamButtons(); };
-  setInterval(() => { if (D3.open) d3SyncPlay(); }, 300);
+  $('#b3Btn').onclick = openB3;
 }
 function setZoom(z) {
   S.zoom = Math.max(0, Math.min(ZOOMS.length - 1, z)); prefs.zoom = S.zoom; savePrefs();
