@@ -426,6 +426,17 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 #d3Studio .sbottom .ticks { display: flex; justify-content: space-between; font-size: 11px; opacity: .75; }
 #d3Studio .sbottom b { font-size: 11px; line-height: 1.15; letter-spacing: .04em; white-space: nowrap; }
 #d3Studio .scross { display: none; }
+#stVideo { position: absolute; inset: 0; z-index: 2; background: #0e1013; display: none; }
+#stVideo.show { display: block; }
+#stVideo video { width: 100%; height: 100%; object-fit: contain; background: #0e1013; }
+#stVideo .vbadge { position: absolute; left: 50%; transform: translateX(-50%); bottom: 150px; background: rgba(0,0,0,.6); color: #e8eef6; font-size: 12px; padding: 5px 10px; border-radius: 999px; white-space: nowrap; max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; }
+#stVideo .vstrip { position: absolute; left: 50%; transform: translateX(-50%); bottom: 72px; display: flex; gap: 6px; max-width: calc(100% - 20px); overflow-x: auto; padding: 4px; scrollbar-width: none; }
+#stVideo .vstrip button { flex: none; padding: 0; border-radius: 6px; overflow: hidden; border: 2px solid transparent; background: #000; cursor: pointer; position: relative; }
+#stVideo .vstrip button.on { border-color: #8fb8ea; }
+#stVideo .vstrip img { display: block; width: 96px; height: 55px; object-fit: cover; }
+#stVideo .vstrip span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 9.5px; background: rgba(0,0,0,.6); color: #fff; padding: 1px 3px; text-align: left; white-space: nowrap; overflow: hidden; }
+#d3Panel.studio.vid .sleft, #d3Panel.studio.vid .sright, #d3Panel.studio.vid .sbottom, #d3Panel.studio.vid [data-mode], #d3Panel.studio.vid #stSpin, #d3Panel.studio.vid #stExplode, #d3Panel.studio.vid #stViews, #d3Panel.studio.vid #stParams { display: none !important; }
+
 @media (max-width: 760px) {
   #d3Studio .sleft, #d3Studio .sright { display: none; top: 104px; left: 8px; right: 8px; width: auto; max-height: calc(100% - 200px); overflow: auto; }
   #d3Studio .sleft.show, #d3Studio .sright.show { display: block; }
@@ -453,11 +464,11 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
   </header>
 
   <main id="desk">
-    <div id="d3Panel" hidden><div class="d3bar"><b>Baterista 3D</b><button id="d3Play">▶ Tocar</button><button id="d3Speed" title="Câmera lenta: só a imagem, sem som">1×</button><button id="d3Col" class="on" title="Peça acende na cor da mão: direita laranja, esquerda azul, pé verde">Cores R/L</button><button id="d3Q">Alta</button><span id="d3Cams"></span><span class="sp"></span><button id="d3StudioBtn" title="Visualizador 360°">Estúdio 360°</button><button id="d3Full" aria-label="Tela cheia">⤢</button><button id="d3Close" aria-label="Fechar">✕</button></div><div id="d3View"></div><div id="d3Studio">
+    <div id="d3Panel" hidden><div class="d3bar"><b>Baterista 3D</b><button id="d3Play">▶ Tocar</button><button id="d3Speed" title="Câmera lenta: só a imagem, sem som">1×</button><button id="d3Col" class="on" title="Peça acende na cor da mão: direita laranja, esquerda azul, pé verde">Cores R/L</button><button id="d3Q">Alta</button><span id="d3Cams"></span><span class="sp"></span><button id="d3StudioBtn" title="Visualizador 360°">Estúdio 360°</button><button id="d3Full" aria-label="Tela cheia">⤢</button><button id="d3Close" aria-label="Fechar">✕</button></div><div id="d3View"></div><div id="stVideo"><video id="stVid" muted playsinline loop preload="none"></video><div class="vbadge">Vídeo ilustrativo: não acompanha as notas. Para estudar a execução, use o 3D.</div><div class="vstrip"><button data-vid="01"><img src="videos/drummer-video-01.jpg" alt="" loading="lazy"><span>Frente aberta</span></button><button data-vid="02"><img src="videos/drummer-video-02.jpg" alt="" loading="lazy"><span>Frente, de perto</span></button><button data-vid="03"><img src="videos/drummer-video-03.jpg" alt="" loading="lazy"><span>Frente ao longe</span></button><button data-vid="04"><img src="videos/drummer-video-04.jpg" alt="" loading="lazy"><span>Por cima do ombro</span></button><button data-vid="05"><img src="videos/drummer-video-05.jpg" alt="" loading="lazy"><span>Volta 360°</span></button><button data-vid="06"><img src="videos/drummer-video-06.jpg" alt="" loading="lazy"><span>Kit inteiro</span></button><button data-vid="07"><img src="videos/drummer-video-07.jpg" alt="" loading="lazy"><span>Frente ampla</span></button><button data-vid="08"><img src="videos/drummer-video-08.jpg" alt="" loading="lazy"><span>De cima</span></button><button data-vid="09"><img src="videos/drummer-video-09.jpg" alt="" loading="lazy"><span>Frente, de perto 2</span></button><button data-vid="10"><img src="videos/drummer-video-10.jpg" alt="" loading="lazy"><span>Lateral</span></button><button data-vid="11"><img src="videos/drummer-video-11.jpg" alt="" loading="lazy"><span>Frente média</span></button><button data-vid="12"><img src="videos/drummer-video-12.jpg" alt="" loading="lazy"><span>Lateral, chimbal</span></button></div></div><div id="d3Studio">
   <div class="sbox stitle">ESTÚDIO 360° · BATERISTA VIRTUAL <button id="stExit">✕ Sair</button></div>
   <div class="sbox stools">
     <button data-mode="orbit" class="on">⟳ Orbitar</button><button id="stSpin">↻ Girar 360°</button><button data-mode="pan">✥ Mover</button><button data-mode="zoom">⌕ Zoom</button>
-    <button id="stExplode">⇱ Explodir peças</button><button id="stViews" class="scross">▦ Vistas</button><button id="stParams" class="scross">☰ Ajustes</button><button id="stPlay">▶ Tocar partitura</button>
+    <button id="stExplode">⇱ Explodir peças</button><button id="stViews" class="scross">▦ Vistas</button><button id="stParams" class="scross">☰ Ajustes</button><button id="stVidBtn">🎬 Vídeo real</button><button id="stPlay">▶ Tocar partitura</button>
   </div>
   <div class="sbox sleft"><h4>Vistas</h4><div class="list">
     <button data-v="0,12">Frente (0°)</button><button data-v="45,14">3/4 perspectiva (45°)</button><button data-v="90,8">Perfil esquerdo (90°)</button>
@@ -2172,12 +2183,22 @@ function d3Hits(tl) {
 const D3_CAMS = [['auto', 'Automático'], ['aerea', 'Aérea'], ['frente', 'Frente'], ['maos', 'Mãos'], ['pegada', 'Pegada D'], ['pegadaE', 'Pegada E'], ['caixa', 'Caixa'], ['rosto', 'Rosto']];
 const D3 = { open: false, cam: 'auto', speed: 1, colors: true, quality: 'alta', slow: null, studio: false, look: 'foto' };
 /* ---- Estúdio 360° ---- */
+function d3VideoMode(on) {
+  const p = $('#d3Panel'), box = $('#stVideo'), v = $('#stVid'); p.classList.toggle('vid', on); box.classList.toggle('show', on); $('#stVidBtn').classList.toggle('on', on);
+  $('#stVidBtn').textContent = on ? '◧ Voltar ao 3D' : '🎬 Vídeo real';
+  if (on) { if (!v.src) d3VideoPick('01'); else v.play().catch(() => {}); } else v.pause();
+}
+function d3VideoPick(n) {
+  const v = $('#stVid'); v.src = 'videos/drummer-video-' + n + '.mp4'; v.play().catch(() => {});
+  $('#stVideo').querySelectorAll('[data-vid]').forEach(b => b.classList.toggle('on', b.dataset.vid === n));
+}
+
 function d3StudioOpen() {
   const p = $('#d3Panel'); p.classList.add('studio'); p.classList.remove('full'); D3.studio = true;
   const go = () => { if (!window.Drummer3D || !Drummer3D.state.mounted) return setTimeout(go, 200); Drummer3D.setViewer(true); Drummer3D.setLook(D3.look); d3StudioSync(); };
   if (!D3.open) openDrummer3D().then(go); else go();
 }
-function d3StudioClose() { const p = $('#d3Panel'); p.classList.remove('studio'); D3.studio = false; if (window.Drummer3D) { Drummer3D.setSpin(0); Drummer3D.setExplode(0); Drummer3D.setWire(false); Drummer3D.setViewer(false); Drummer3D.setLook('leandro'); Drummer3D.setCamera(D3.cam = 'auto'); } $('#stEx').value = 0; $('#stWire').classList.remove('on'); }
+function d3StudioClose() { d3VideoMode(false); const p = $('#d3Panel'); p.classList.remove('studio'); D3.studio = false; if (window.Drummer3D) { Drummer3D.setSpin(0); Drummer3D.setExplode(0); Drummer3D.setWire(false); Drummer3D.setViewer(false); Drummer3D.setLook('leandro'); Drummer3D.setCamera(D3.cam = 'auto'); } $('#stEx').value = 0; $('#stWire').classList.remove('on'); }
 function d3StudioSync() {
   if (!D3.studio || !window.Drummer3D) return; const v = Drummer3D.getView(); if (v) { const d = Math.round(v.deg); if (document.activeElement !== $('#stYaw')) $('#stYaw').value = d; if (document.activeElement !== $('#stYaw2')) $('#stYaw2').value = d; }
   $('#stPlay').textContent = (Player.playing || D3.slow) ? '■ Parar' : '▶ Tocar partitura';
@@ -2207,6 +2228,8 @@ function d3StudioWire() {
   $('#stSpeed').onclick = () => { $('#d3Speed').click(); $('#stSpeed').textContent = 'Imagem ' + $('#d3Speed').textContent; };
   $('#stPlay').onclick = () => { $('#d3Play').click(); d3StudioSync(); };
   $('#stExit').onclick = d3StudioClose;
+  $('#stVidBtn').onclick = () => d3VideoMode(!$('#stVideo').classList.contains('show'));
+  $('#stVideo').addEventListener('click', e => { const b = e.target.closest('[data-vid]'); if (b) d3VideoPick(b.dataset.vid); });
   $('#stViews').onclick = () => { $('.sleft').classList.toggle('show'); $('.sright').classList.remove('show'); };
   $('#stParams').onclick = () => { $('.sright').classList.toggle('show'); $('.sleft').classList.remove('show'); };
   $('#d3Studio').querySelectorAll('[data-part]').forEach(c => { c.onchange = () => Drummer3D.setPart(c.dataset.part, c.checked); });
@@ -2238,7 +2261,7 @@ async function openDrummer3D() {
   } catch (e) { v.innerHTML = '<div class="d3msg">Este aparelho não conseguiu abrir o 3D (WebGL).</div>'; }
 }
 function closeDrummer3D() {
-  D3.open = false; D3.slow = null; D3.studio = false; $('#d3Panel').classList.remove('studio'); $('#d3Panel').hidden = true; $('#d3Panel').classList.remove('full'); $('#d3Btn').classList.remove('on');
+  if ($('#stVideo')) d3VideoMode(false); D3.open = false; D3.slow = null; D3.studio = false; $('#d3Panel').classList.remove('studio'); $('#d3Panel').hidden = true; $('#d3Panel').classList.remove('full'); $('#d3Btn').classList.remove('on');
   if (window.Drummer3D) Drummer3D.unmount();
 }
 function d3SyncPlay() { const b = $('#d3Play'); if (b) b.textContent = (Player.playing || D3.slow) ? '■ Parar' : '▶ Tocar'; }
