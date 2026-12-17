@@ -62,7 +62,8 @@ const cv = E('b3Cv'), vp = panel.querySelector('.b3vp');
 
 /* ---------- cena ---------- */
 const C = h => new THREE.Color(h).convertSRGBToLinear();
-const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true});
+// preserveDrawingBuffer: o vídeo MP4 copia os quadros do 3D para a cena 2D; no Safari, sem isso, a cópia pode sair vazia
+const renderer = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;

@@ -5673,7 +5673,9 @@ async function aacTrack(buffer) {
   }
   if (!cfg) return null;
   const p = pcm(buffer, 1024), samples = []; let asc = null, err = null;
-  const enc = new AudioEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); samples.push(unADTS(d)); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !asc) asc = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
+  // a descrição que o codificador devolve não é usada: no Safari ela vem errada (WebKit bug 302253) e o iPhone
+  // fica sem conseguir tocar o som; a configuração do AAC-LC estéreo é montada aqui
+  const enc = new AudioEncoder({ output: c => { const d = new Uint8Array(c.byteLength); c.copyTo(d); samples.push(unADTS(d)); }, error: e => { err = e; } });
   try {
     enc.configure(cfg);
     const N = 4096;
@@ -5687,7 +5689,9 @@ async function aacTrack(buffer) {
   } catch (e) { return null; }
   // confere se saiu áudio de verdade: um quadro AAC a cada 1024 amostras
   if (err || samples.length < 0.8 * (p.n - p.skip) / 1024) return null;
-  if (!asc) { const fi = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].indexOf(p.sr); asc = U8((2 << 3) | (fi >> 1), ((fi & 1) << 7) | (2 << 3)); }
+  const fi = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].indexOf(p.sr);
+  if (fi < 0) return null;
+  asc = U8((2 << 3) | (fi >> 1), ((fi & 1) << 7) | (2 << 3));
   return { kind: 'aac', sr: p.sr, delta: 1024, samples, asc };
 }
 async function mp3Track(buffer) {
