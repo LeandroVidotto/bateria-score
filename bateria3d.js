@@ -698,7 +698,9 @@ function armPose(side, Sh, c, lf, lw, fwd) {
   const m = side ? -1 : 1;
   const qs = qAx(fwd, m * .3 * lf);
   const W0 = Sh.clone().add(c.P.clone().addScaledVector(c.d0, -BD.Ls).addScaledVector(c.h0, -BD.Lh).sub(Sh).applyQuaternion(qs));
-  const E = ik(Sh, W0, BD.Lu, BD.Lf, V(.6 * m, -1, .15));
+  // cotovelo solto perto do tronco; quando a mão cruza para o outro lado (direita no chimbal), ele abre para a frente
+  const cr = clamp((Sh.x - W0.x) * m / .3, 0, 1);
+  const E = ik(Sh, W0, BD.Lu, BD.Lf, V((.12 + .48 * cr) * m, -1, .05 + .1 * cr));
   let ne = new THREE.Vector3().crossVectors(W0.clone().sub(E), Sh.clone().sub(E));
   ne = ne.lengthSq() > 1e-10 ? ne.normalize() : V(m, 0, 0);
   const W = E.clone().add(W0.clone().sub(E).applyAxisAngle(ne, lf));
@@ -706,21 +708,25 @@ function armPose(side, Sh, c, lf, lw, fwd) {
   const aw = new THREE.Vector3().crossVectors(d, Y_).normalize();
   d.applyAxisAngle(aw, lw); hd.applyAxisAngle(aw, lw * .92);
   const H = W.clone().addScaledVector(hd, BD.Lh);
-  const u = Y_.clone().addScaledVector(d, -Y_.dot(d)).normalize().applyAxisAngle(d, -m * (c.roll || .5));
+  const u = Y_.clone().addScaledVector(d, -Y_.dot(d)).normalize().applyAxisAngle(d, -m * (c.roll != null ? c.roll : .2));
   const x = new THREE.Vector3().crossVectors(u, d);
   return {S: Sh, E, W, H, f: d, u, x, ne, tip: H.clone().addScaledVector(d, BD.Ls)};
 }
 // pedais: plataforma com pivô no calcanhar; ângulo negativo levanta a ponta
-const PED = {k: {o: V(KX, .028, -.562)}, h: {o: V(HAT.x, .026, -.655)}};
+// o pedal do chimbal gira em volta da haste, com o calcanhar virado para o banco (pé esquerdo mais para a direita)
+const HY = .32, hatHeel = (r, y) => V(HAT.x - r * Math.sin(HY), y, HAT.z - r * Math.cos(HY));
+const PED = {k: {o: V(KX, .028, -.562)}, h: {o: hatHeel(.325, .026)}};
 const boardDir = a => V(0, -Math.sin(a), Math.cos(a)), boardUp = a => V(0, Math.cos(a), Math.sin(a));
+const hatDir = a => boardDir(a).applyAxisAngle(Y_, HY), hatUp = a => boardUp(a).applyAxisAngle(Y_, HY);
 // pé direito no bumbo com o calcanhar levantado (ponta do pé na plataforma); pé esquerdo no chimbal com o calcanhar apoiado
 function footPose(side, a, gam, onFloor, up) {
-  const o = onFloor ? V(side ? KX : HAT.x, 0, side ? -.562 : -.655) : (side ? PED.k.o : PED.h.o);
+  const o = onFloor ? (side ? V(KX, 0, -.562) : hatHeel(.325, 0)) : (side ? PED.k.o : PED.h.o);
   if (onFloor) a = 0;
-  const s = boardDir(a + gam), n = boardUp(a + gam);
+  const bd = side ? boardDir : hatDir, bu = side ? boardUp : hatUp;
+  const s = bd(a + gam), n = bu(a + gam);
   let A;
   if (side) { const B = o.clone().addScaledVector(boardDir(a), .165).addScaledVector(boardUp(a), .009 + (up || 0)); A = B.addScaledVector(s, -.14).addScaledVector(n, .082); }
-  else { const Hh = o.clone().addScaledVector(boardDir(a), .012).addScaledVector(boardUp(a), .009); A = Hh.addScaledVector(s, .05).addScaledVector(n, .082); }
+  else { const Hh = o.clone().addScaledVector(hatDir(a), .012).addScaledVector(hatUp(a), .009); A = Hh.addScaledVector(s, .05).addScaledVector(n, .082); }
   return {A, f: s, u: n};
 }
 function solvePose(st) {
@@ -905,11 +911,11 @@ function contacts() {
       const h0 = d0.clone().applyAxisAngle(n, m * .3);
       return {P, d0, h0, roll: .12};
     });
-    if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .55, [.2, .35]));
-    if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .5, [.2, .1])); return; }
-    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .55, fl ? [.42, .42] : [.72, .26])
-      : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .62, [.5, -.05])
-      : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .55, p.key === 'conducao' ? [.2, .35] : [.2, .15]));
+    if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .25, [.2, .35]));
+    if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .25, [.2, .1])); return; }
+    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.72, .26])
+      : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .3, [.5, -.05])
+      : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .25, p.key === 'conducao' ? [.2, .35] : [.2, .15]));
   });
   return out;
 }
@@ -1073,11 +1079,11 @@ function build() {
   rod(V(HAT.x, .62, HAT.z), V(HAT.x, HAT.y - .04, HAT.z), .011, M.chrome, hs);
   cyl(.026, .012, M.felt, hs, V(HAT.x, HAT.y - .036, HAT.z));
   rod(V(HAT.x, HAT.y - .04, HAT.z), V(HAT.x, HAT.y + .1, HAT.z), .004, M.chrome, hs);
-  const hb = new THREE.Group(); hb.position.copy(PED.h.o); hb.rotation.x = -.05; hs.add(hb);
+  const hb = new THREE.Group(); hb.position.copy(PED.h.o); hb.rotation.order = 'YXZ'; hb.rotation.y = HY; hb.rotation.x = -.05; hs.add(hb);
   box(.085, .012, .28, M.dark, hb, V(0, .006, .14));
   box(.07, .003, .1, M.rubber, hb, V(0, .0135, .2), false);
-  box(.09, .014, .07, M.dark, hs, V(HAT.x, .015, HAT.z - .335));
-  rod(V(HAT.x, .085, HAT.z - .05), V(HAT.x, .28, HAT.z), .005, M.dark, hs);
+  box(.09, .014, .07, M.dark, hs, hatHeel(.335, .015)).rotation.y = HY;
+  rod(hatHeel(.05, .085), V(HAT.x, .28, HAT.z), .005, M.dark, hs);
   add('estante-chimbal', 'Estante do chimbal', 'ferragens', hs, [.35, 0, 0]);
 
   // Pratos de ataque e de condução em estantes girafa
