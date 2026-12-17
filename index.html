@@ -409,6 +409,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
     <div id="refPanel" hidden><div class="refbar"><b>Referência</b><span class="sp"></span><button id="refToggle">Ocultar</button><button id="refRemove">Remover</button></div><div class="refimg"><img id="refImg" alt="Imagem do ritmo para copiar"></div></div>
     <div class="gut paperwrap">
       <div class="notes">
+      <div class="note" id="updNote" hidden><span class="grow">Tem uma versão nova do Bateria Score.</span><button id="updBtn">Atualizar</button></div>
       <div class="note" id="installNote" hidden><span>Para instalar: toque em <b>Compartilhar</b> e depois em <b>Adicionar à Tela de Início</b>.</span><button id="installClose">Ok</button></div>
       <div class="note" id="exampleNote" hidden><span>Este é um exercício de exemplo. Edite à vontade: ele é salvo como uma partitura sua.</span><button id="newFromNote">Começar do zero</button></div>
       <div class="note" id="exNote" hidden><span class="grow" id="exNoteTxt"></span><span class="tempo"><button id="exSlower" aria-label="Mais devagar">−4</button><b id="exBpm"></b><button id="exFaster" aria-label="Mais rápido">+4</button></span><button id="exList">Lições</button><button id="exNext">Próxima</button></div>
@@ -518,6 +519,10 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
     <div class="group"><h3>Cópia de segurança</h3>
       <div class="field"><button class="lnk" id="backupBtn">Exportar todas as partituras</button></div>
       <div class="field"><label class="lnk" for="importFile" style="cursor:pointer">Importar cópia de segurança</label><input type="file" id="importFile" accept=".json,application/json" hidden></div>
+    </div>
+    <div class="group"><h3>Versão do app</h3>
+      <div class="field"><button class="lnk" id="updCheck">Procurar atualização</button></div>
+      <p class="hint" id="updHint"></p>
     </div>
     <p class="hint" id="storeHint"></p>
   </div></div>
@@ -3815,6 +3820,50 @@ $('#importFile').onchange = async e => {
   $('#installClose').onclick = () => { $('#installNote').hidden = true; try { localStorage.setItem('bs-install-ok', '1'); } catch (e) {} };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
+
+/* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
+   se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
+const APP_VERSION = 'bateria-score-v44';
+const Upd = { last: 0, busy: false };
+const verNum = v => (String(v).match(/\d+$/) || [''])[0];
+async function checkUpdate(manual) {
+  const hint = t => { if (manual) $('#updHint').textContent = t; };
+  if (!('serviceWorker' in navigator) || location.protocol !== 'https:') { hint('Versão ' + verNum(APP_VERSION) + '.'); return; }
+  Upd.last = Date.now();
+  if (manual) hint('Procurando…');
+  try {
+    const r = await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' });
+    const m = r.ok && (await r.text()).match(/const CACHE = '([^']+)'/), latest = m && m[1];
+    let tried = ''; try { tried = sessionStorage.getItem('bs-upd') || ''; } catch (e) {}
+    const [tv, tt] = tried.split('|'), recent = tv === latest && Date.now() - (+tt || 0) < 10 * 60 * 1000;   // o servidor ainda pode estar entregando a página velha
+    if (latest && latest !== APP_VERSION && +verNum(latest) > +verNum(APP_VERSION) && (manual || !recent)) { Upd.latest = latest; $('#updNote').hidden = false; hint('Versão ' + verNum(latest) + ' disponível: toque em Atualizar, no aviso lá em cima.'); }
+    else hint('Você está na versão mais nova (' + verNum(APP_VERSION) + ').');
+  } catch (e) { hint('Sem internet agora. Versão ' + verNum(APP_VERSION) + '.'); }
+}
+async function applyUpdate() {
+  if (Upd.busy) return; Upd.busy = true;
+  try { sessionStorage.setItem('bs-upd', (Upd.latest || '') + '|' + Date.now()); } catch (e) {}
+  $('#updBtn').disabled = true; $('#updBtn').textContent = 'Atualizando…';
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      await reg.update();
+      // espera a versão nova assumir (no máximo 20 s), depois recarrega
+      await new Promise(res => {
+        const t = setTimeout(res, 20000), done = () => { clearTimeout(t); res(); };
+        navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
+        const w = reg.installing || reg.waiting;
+        if (!w) { setTimeout(done, 1500); return; }
+        w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') done(); });
+      });
+    }
+  } catch (e) {}
+  location.reload();
+}
+$('#updBtn').onclick = applyUpdate;
+$('#updCheck').onclick = () => checkUpdate(true);
+setTimeout(() => checkUpdate(false), 2500);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - Upd.last > 5 * 60 * 1000) checkUpdate(false); });
 
 /* ================= Exercícios prontos: compilador do formato compacto ================= */
 // Cada compasso é uma linha "chave=valor" separada por espaços, por exemplo:

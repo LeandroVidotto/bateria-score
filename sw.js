@@ -1,6 +1,6 @@
 // Bateria Score — funciona sem internet depois da primeira abertura.
 // Ao publicar uma versão nova, mude o número abaixo.
-const CACHE = 'bateria-score-v43';
+const CACHE = 'bateria-score-v44';
 const FILES = ['./index.html', './manifest.json', './lame.min.js',
   './kit-estudio.json', './kit-estudio.mp3', './kit-perc.json', './kit-perc.mp3',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
@@ -17,17 +17,20 @@ self.addEventListener('activate', e => {
     .then(() => self.clients.claim()));
 });
 
-// Página: tenta a rede (pega atualizações), cai para o cache se estiver offline.
-// Demais arquivos (sons, ícones): cache primeiro; o que for baixado depois (outro timbre) fica guardado.
+// Página e código que muda a cada versão (index.html, bateria3d.js): rede primeiro, sem cópia velha do navegador;
+// sem internet, usa a cópia guardada. Demais arquivos (sons, ícones, bibliotecas): cache primeiro;
+// o que for baixado depois (outro timbre) fica guardado. A conferência de versão (sw.js) nunca passa pelo cache.
+const FRESH = ['index.html', 'bateria3d.js'];
 self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put('./index.html', copy));
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || /\/sw\.js$/.test(url.pathname)) return;
+  const file = req.mode === 'navigate' ? 'index.html' : url.pathname.split('/').pop();
+  if (req.mode === 'navigate' || (FRESH.includes(file) && !url.search)) {
+    const key = './' + file;
+    e.respondWith(fetch(req.mode === 'navigate' ? new Request(url.href, { cache: 'no-cache', credentials: 'same-origin' }) : new Request(req, { cache: 'no-cache' })).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
       return res;
-    }).catch(() => caches.match('./index.html')));
+    }).catch(() => caches.match(key)));
     return;
   }
   e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
