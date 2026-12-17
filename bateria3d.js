@@ -694,13 +694,17 @@ function frameM(o, y, zr) {
 // braço: ombro, cotovelo, punho e mão a partir do ponto em que a ponta da baqueta toca a peça.
 // O golpe soma o antebraço (flexão do cotovelo, levando o punho para cima) e o punho (extensão),
 // com o ombro abrindo um pouco nos golpes grandes, como na técnica Moeller.
+// cotovelo solto perto do tronco; quando a mão cruza para o outro lado (direita no chimbal), ele abre para a frente
+function elbowAt(Sh, W0, m) {
+  // o cotovelo cai para trás e um pouco para fora, e acompanha o punho; quando a mão cruza o corpo, ele vai para a frente
+  const cr = clamp(((Sh.x - W0.x) * m - .06) / .2, 0, 1);
+  return ik(Sh, W0, BD.Lu, BD.Lf, V((.25 + .35 * cr) * m, -1, -.45 + .6 * cr));
+}
 function armPose(side, Sh, c, lf, lw, fwd) {
   const m = side ? -1 : 1;
   const qs = qAx(fwd, m * .3 * lf);
   const W0 = Sh.clone().add(c.P.clone().addScaledVector(c.d0, -BD.Ls).addScaledVector(c.h0, -BD.Lh).sub(Sh).applyQuaternion(qs));
-  // cotovelo solto perto do tronco; quando a mão cruza para o outro lado (direita no chimbal), ele abre para a frente
-  const cr = clamp((Sh.x - W0.x) * m / .3, 0, 1);
-  const E = ik(Sh, W0, BD.Lu, BD.Lf, V((.12 + .48 * cr) * m, -1, .05 + .1 * cr));
+  const E = elbowAt(Sh, W0, m);
   let ne = new THREE.Vector3().crossVectors(W0.clone().sub(E), Sh.clone().sub(E));
   ne = ne.lengthSq() > 1e-10 ? ne.normalize() : V(m, 0, 0);
   const W = E.clone().add(W0.clone().sub(E).applyAxisAngle(ne, lf));
@@ -718,14 +722,23 @@ const HY = .32, hatHeel = (r, y) => V(HAT.x - r * Math.sin(HY), y, HAT.z - r * M
 const PED = {k: {o: V(KX, .028, -.562)}, h: {o: hatHeel(.325, .026)}};
 const boardDir = a => V(0, -Math.sin(a), Math.cos(a)), boardUp = a => V(0, Math.cos(a), Math.sin(a));
 const hatDir = a => boardDir(a).applyAxisAngle(Y_, HY), hatUp = a => boardUp(a).applyAxisAngle(Y_, HY);
-// pé direito no bumbo com o calcanhar levantado (ponta do pé na plataforma); pé esquerdo no chimbal com o calcanhar apoiado
-function footPose(side, a, gam, onFloor, up) {
+// pé direito no bumbo: calcanhar levantado (heel-up, a bola do pé na plataforma e a perna dá o peso) ou apoiado
+// (heel-down, o pé inteiro na plataforma e só o tornozelo trabalha); no slide a bola do pé escorrega para a frente
+// na plataforma entre as duas notas. Pé esquerdo no chimbal com o calcanhar apoiado
+function footPose(side, a, gam, onFloor, up, hd, bo) {
   const o = onFloor ? (side ? V(KX, 0, -.562) : hatHeel(.325, 0)) : (side ? PED.k.o : PED.h.o);
   if (onFloor) a = 0;
   const bd = side ? boardDir : hatDir, bu = side ? boardUp : hatUp;
   const s = bd(a + gam), n = bu(a + gam);
   let A;
-  if (side) { const B = o.clone().addScaledVector(boardDir(a), .165).addScaledVector(boardUp(a), .009 + (up || 0)); A = B.addScaledVector(s, -.14).addScaledVector(n, .082); }
+  if (side) {
+    const B = o.clone().addScaledVector(boardDir(a), .165 + (bo || 0)).addScaledVector(boardUp(a), .009 + (up || 0)); A = B.addScaledVector(s, -.14).addScaledVector(n, .082);
+    if (hd > 0) {   // calcanhar apoiado: o pé deita na plataforma, com o calcanhar no pivô
+      const sd = boardDir(a - .02), nd = boardUp(a - .02);
+      const Ad = o.clone().addScaledVector(boardDir(a), .012).addScaledVector(boardUp(a), .009).addScaledVector(sd, .05).addScaledVector(nd, .082);
+      return {A: A.lerp(Ad, hd), f: s.lerp(sd, hd).normalize(), u: n.lerp(nd, hd).normalize()};
+    }
+  }
   else { const Hh = o.clone().addScaledVector(hatDir(a), .012).addScaledVector(hatUp(a), .009); A = Hh.addScaledVector(s, .05).addScaledVector(n, .082); }
   return {A, f: s, u: n};
 }
@@ -744,7 +757,7 @@ function solvePose(st) {
     Mx[b + 2] = new THREE.Matrix4().makeBasis(a.x, a.u, a.f).setPosition(a.H);
     return a;
   });
-  const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, st.ak, st.gr, st.floorK, st.kup)];
+  const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, st.ak, st.gr, st.floorK, st.kup, st.khd || 0, st.kbo || 0)];
   const legs = [0, 1].map(s => {
     const F = feet[s], hip = HIPS[s], K = ik(hip, F.A, BD.Lt, BD.Lc, s ? V(-.2, .45, 1) : V(.1, 1, .4)), b = 9 + s * 3;
     const kn = new THREE.Vector3().crossVectors(K.clone().sub(hip), F.A.clone().sub(K)).normalize();
@@ -885,13 +898,24 @@ function contacts() {
   const inv = kit.matrixWorld.clone().invert(), out = {}, qc0 = qAx(X_, BD.lean);
   const loc = o => new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
   // a baqueta aponta para a peça a partir do peito, aberta em V: a esquerda cruza para a direita e vice-versa
-  const mk = (P, n, s, alpha, roll, yv) => {
+  // o punho e o antebraço seguem a baqueta: ela sai da mão quase na linha do antebraço, só um pouco virada para dentro
+  // (dev), e a mão fica no meio do caminho entre o antebraço e a baqueta. Acha a posição por aproximações.
+  const DEV = .5;
+  const mk = (P, n, s, alpha, roll, yv, dev) => {
     const m = s ? -1 : 1, base = TOR.sh[s].clone().applyQuaternion(qc0).add(SPB);
-    const ah = V(P.x - base.x, 0, P.z - base.z).normalize().applyAxisAngle(Y_, -m * yv[s]), A = ah.dot(n), B = n.y;
-    const beta = clamp(Math.acos(clamp(-Math.sin(alpha) / Math.hypot(A, B), -1, 1)) - Math.atan2(B, A), -.5, .9);
-    const d0 = ah.clone().multiplyScalar(Math.cos(beta)).addScaledVector(Y_, -Math.sin(beta)).normalize();
-    const h0 = d0.clone().applyAxisAngle(Y_, m * .22);
-    h0.applyAxisAngle(new THREE.Vector3().crossVectors(h0, Y_).normalize(), .1);
+    const stick = ah => {
+      const A = ah.dot(n), B = n.y;
+      const beta = clamp(Math.acos(clamp(-Math.sin(alpha) / Math.hypot(A, B), -1, 1)) - Math.atan2(B, A), -.5, .9);
+      return ah.clone().multiplyScalar(Math.cos(beta)).addScaledVector(Y_, -Math.sin(beta)).normalize();
+    };
+    let ah = V(P.x - base.x, 0, P.z - base.z).normalize().applyAxisAngle(Y_, -m * yv[s]), d0 = stick(ah), h0 = d0.clone();
+    for (let it = 0; it < 12; it++) {
+      const W0 = P.clone().addScaledVector(d0, -BD.Ls).addScaledVector(h0, -BD.Lh), E = elbowAt(base, W0, m);
+      const fa = W0.clone().sub(E).normalize(), fh = V(fa.x, 0, fa.z).normalize().applyAxisAngle(Y_, -m * dev);
+      ah.lerp(fh, .6).normalize();
+      d0 = stick(ah);
+      h0 = fa.clone().lerp(d0, .45).normalize();
+    }
     return {P, d0, h0, roll};
   };
   PARTS.forEach(p => {
@@ -911,11 +935,11 @@ function contacts() {
       const h0 = d0.clone().applyAxisAngle(n, m * .3);
       return {P, d0, h0, roll: .12};
     });
-    if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .25, [.2, .35]));
-    if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .25, [.2, .1])); return; }
-    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.6, .15])
-      : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .3, [.5, -.05])
-      : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .25, p.key === 'conducao' ? [.2, .35] : [.2, .15]));
+    if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .25, [.2, .35], .3));
+    if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .25, [.2, .1], .3)); return; }
+    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.6, .15], fl ? .3 : DEV)
+      : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .3, [.5, -.05], .3)
+      : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .25, p.key === 'conducao' ? [.2, .35] : [.2, .15], .3));
   });
   return out;
 }
@@ -930,7 +954,7 @@ function yawOf(st) {
 }
 function restSt(h) {
   h = h || homes();
-  const st = {yaw: 0, pitch: 0, hy: 0, hp: 0, arm: [{c: h[0], lf: .03, lw: .3}, {c: h[1], lf: .03, lw: .3}], ak: -.16, gr: .42, kup: 0, ah: -.05, gl: 0,
+  const st = {yaw: 0, pitch: 0, hy: 0, hp: 0, arm: [{c: h[0], lf: .03, lw: .3}, {c: h[1], lf: .03, lw: .3}], ak: -.16, gr: .42, kup: 0, khd: 0, kbo: 0, ah: -.05, gl: 0,
     floorK: !!(PART.pedal && !PART.pedal.obj.visible), floorH: !!(PART['estante-chimbal'] && !PART['estante-chimbal'].obj.visible)};
   st.yaw = yawOf(st); st.hy = .35 * st.yaw;
   return st;
@@ -1299,7 +1323,7 @@ function compileTl(tl, loops) {
       const key = Math.round(it.t * 1000);
       let g = groups.get(key); if (!g) groups.set(key, g = {t: it.t, h: [], f: []});
       const vel = n.ghost ? .2 : (acc ? 1.12 : .75) * dyn;
-      if (n.inst === 'bass' || n.inst === 'hiHatPedal' || n.inst === 'cowbellFoot') g.f.push({inst: n.inst, vel});
+      if (n.inst === 'bass' || n.inst === 'hiHatPedal' || n.inst === 'cowbellFoot') g.f.push({inst: n.inst, vel, dyn, acc: acc && !n.ghost, ghost: !!n.ghost});
       else if (PIECE[n.inst]) g.h.push({inst: n.inst, key: PIECE[n.inst], vel, ghost: !!n.ghost, acc, dyn, stk: e.sticking, orn: e.ornament, d: it.d || beat});
     }
   }
@@ -1310,7 +1334,7 @@ function compileTl(tl, loops) {
   let lastT = -9, lastH = 0;
   G.forEach(g => {
     g.f.forEach(n => {
-      if (n.inst === 'bass') { if (shown('bumbo') || (PART.bumbo && PART.bumbo.obj.visible)) { kick.push({t: g.t, v: n.vel}); fx.push({t: g.t, key: 'bumbo', v: n.vel}); } }
+      if (n.inst === 'bass') { if (shown('bumbo') || (PART.bumbo && PART.bumbo.obj.visible)) { kick.push({t: g.t, v: n.vel, dyn: n.ghost ? .5 : n.dyn, acc: n.acc, ghost: n.ghost}); fx.push({t: g.t, key: 'bumbo', v: n.vel}); } }
       else if (hatShown) { hat.push({t: g.t, lv: 0, p: 1}); fx.push({t: g.t, key: 'chimbal', v: .35}); }
     });
     const hs = g.h.filter(n => CT[n.key]).sort((a, b) => (shown(b.key) ? 1 : 0) - (shown(a.key) ? 1 : 0)).slice(0, 2);
@@ -1354,6 +1378,15 @@ function compileTl(tl, loops) {
       if (n.k === 'n' && n.key !== 'cross' && j < at.length && at[j] <= n.t + 2 * beat + 1e-6) n.th = clamp(.12 + .12 * n.dyn, .18, .28);
     });
   });
+  // pé direito: calcanhar apoiado (heel-down) no som baixo (mp ou menos, sem acento), calcanhar levantado (heel-up)
+  // no normal e no forte; duas notas rápidas seguidas no bumbo saem de um movimento só da perna, com slide
+  kick.forEach((k, i) => {
+    let sum = 0, nn = 0;
+    for (let j = i; j >= 0 && kick[j].t >= k.t - 2 * beat; j--) { sum += kick[j].dyn || .95; nn++; }
+    for (let j = i + 1; j < kick.length && kick[j].t <= k.t + 2 * beat; j++) { sum += kick[j].dyn || .95; nn++; }
+    k.hd = !k.acc && (k.ghost || sum / nn <= .8) ? 1 : 0;
+  });
+  kick.forEach((k, i) => { const nx = kick[i + 1]; if (nx && !k.sl2 && nx.t - k.t < Math.min(.2, beat * .55) && (!k.hd || !nx.hd)) { k.sl = 1; nx.sl2 = 1; k.hd = nx.hd = 0; } });
   // em repetição, as primeiras notas do próximo giro (e as últimas do anterior) deixam a volta contínua
   if (loops) {
     const st = tl.start || 0, per = tl.total - st;
@@ -1389,13 +1422,17 @@ function hatOpen(ev, tau) {
 }
 // pé direito: a perna sobe (calcanhar no ar) e desce na nota; a plataforma afunda e o batedor vai à pele
 function kickState(ev, tau) {
-  if (!ev.length) return {pf: 0, lift: 0};
+  if (!ev.length) return {pf: 0, lift: 0, hd: 0, bo: 0};
   const {pr, nx, gap, x} = around(ev, tau), dd = Math.min(.085, gap * .45), du = Math.min(.13, gap * .45);
   let pf = x < du && !pr.virt ? 1 - ease(x / du) : 0;
   if (x > gap - dd && !nx.virt) pf = Math.max(pf, ((x - (gap - dd)) / dd) ** 2);
   const pk = nx.virt ? 0 : nx.v >= 1 ? 1 : .7;
   const lift = pk * Math.min(ease((x - du * .6) / Math.max(.05, Math.min(gap * .3, .25))), ease((gap - x) / dd));
-  return {pf, lift: Math.max(0, lift)};
+  // calcanhar apoiado ou levantado: muda devagar entre as notas
+  const ph = pr.virt ? nx.hd || 0 : pr.hd || 0, nh = nx.virt ? ph : nx.hd || 0, hd = ph + (nh - ph) * smooth((x - gap * .2) / (gap * .6));
+  // slide: a bola do pé sai do meio da plataforma na 1ª nota e escorrega uns 4 cm para a frente até a 2ª; depois volta
+  const bo = pr.sl && !pr.virt ? -.02 + .045 * smooth(x / Math.max(.02, gap * .9)) : pr.sl2 && !pr.virt ? .025 - .025 * smooth(x / Math.min(gap, .3)) : nx.sl && !nx.virt ? -.02 * smooth((x - (gap - Math.min(gap, .3))) / Math.min(gap, .3)) : 0;
+  return {pf, lift: Math.max(0, lift), hd, bo};
 }
 // menor distância entre dois segmentos (baquetas)
 function segDist(p1, q1, p2, q2) {
@@ -1411,10 +1448,13 @@ function armState(list, s, tau, home, gapHat) {
   const cfgC = nt => { const c = (CT[nt.key] || CT.caixa)[s]; return nt.key === 'chimbal' && gapHat ? {P: c.P.clone().add(V(0, gapHat, 0)), d0: c.d0, h0: c.h0, roll: c.roll} : c; };
   if (!list.length) return {c: home, lf: .03, lw: .28, w: 0};
   const {pr, nx, gap, x} = around(list, tau), cP = cfgC(pr), cN = cfgC(nx);
-  const Th = Math.min(nx.th, .12 + 4.2 * gap), lfP = Math.max(0, Th - .4) * .65, lwP = Th - lfP;
+  // o antebraço acompanha a baqueta em todo golpe (um pouco no toque, bastante no acento: Moeller, o cotovelo puxa o chicote)
+  const Th = Math.min(nx.th, .12 + 4.2 * gap), lfP = Math.max(0, Th - .4) * .65 + .1 * Th, lwP = Th - lfP;
   const lag = Math.min(.05, gap * .12), r = Math.min(gap * .42, .2 + .1 * Th), fd = Math.min(gap * .45, .11 + .06 * Th);
   const lf = lfP * Math.min(ease(x / r), ease((gap - lag - x) / fd));
-  const lw = lwP * Math.min(ease((x - lag) / r), ease((gap - x) / fd));
+  // up stroke do Moeller: o antebraço sobe primeiro e a ponta da baqueta fica para trás, depois estala para cima
+  const wh = Th > .6 && !nx.virt ? .22 * (Th - .5) * Math.sin(Math.PI * clamp((x - r * .15) / (r * 1.2), 0, 1)) : 0;
+  const lw = lwP * Math.min(ease((x - lag) / r), ease((gap - x) / fd)) - wh;
   const mv = smooth((x - gap * .12) / (gap * .55)), dist = cP.P.distanceTo(cN.P), ex = dist > .04 ? Math.min(.45, dist * 1.3) * Math.sin(Math.PI * mv) : 0;
   const dP = pr.virt ? 9 : x, dN = nx.virt ? 9 : gap - x;
   const w = Math.max(1 - smooth((dP - .35) / .5), 1 - smooth((dN - .5) / .6));
@@ -1426,7 +1466,7 @@ function playState(tau, ev) {
     const a = armState(ev.hands[s], s, tau, h[s], .021 * oa), r = st.arm[s], w = smooth(a.w);
     return w >= 1 ? a : {c: lerpC(r.c, a.c, w), lf: r.lf + (a.lf - r.lf) * w, lw: r.lw + (a.lw - r.lw) * w};
   });
-  st.ak = -.16 + .13 * k.pf; st.gr = .42 + .2 * k.lift; st.kup = .018 * k.lift;
+  st.ak = -.16 + .13 * k.pf; st.gr = (1 - k.hd) * (.42 + .2 * k.lift); st.kup = (1 - k.hd) * .022 * k.lift; st.khd = k.hd; st.kbo = k.bo;
   st.ah = -.05 - .14 * oa;
   st.yaw = yawOf(st);
   // com a direita cruzada no chimbal, a baqueta esquerda sobe por baixo dela: baixa a esquerda se as duas se encostarem
@@ -1442,7 +1482,7 @@ function playState(tau, ev) {
 function mixSt(a, b, t) {
   if (t >= 1) return b;
   const o = Object.assign({}, b), l = (p, q) => p + (q - p) * t;
-  ['yaw', 'pitch', 'hy', 'hp', 'ak', 'gr', 'kup', 'ah', 'gl'].forEach(k => { o[k] = l(a[k], b[k]); });
+  ['yaw', 'pitch', 'hy', 'hp', 'ak', 'gr', 'kup', 'khd', 'kbo', 'ah', 'gl'].forEach(k => { o[k] = l(a[k] || 0, b[k] || 0); });
   o.arm = [0, 1].map(s => ({c: lerpC(a.arm[s].c, b.arm[s].c, t), lf: l(a.arm[s].lf, b.arm[s].lf), lw: l(a.arm[s].lw, b.arm[s].lw)}));
   return o;
 }
