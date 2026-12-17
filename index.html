@@ -1856,6 +1856,8 @@ const KITS = {
   vintage: { label: 'Vintage — bumbo 24", som grande de sala (Big Rusty)', json: 'kit-vintage.json' },
   sonor: { label: 'Clássico — Sonor Force 3001', json: 'kit-sonor.json' },
   jazz: { label: 'Jazz — kit de jazz (Versilian)', json: 'kit-jazz.json' },
+  vassoura: { label: 'Vassourinha — kit tocado com vassourinhas (Swirly Drums)', json: 'kit-vassoura.json' },
+  muldjord: { label: 'Rock pesado — kit de metal com microfones de estúdio (Muldjord)', json: 'kit-muldjord.json' },
   pearl: { label: 'Rock — Pearl (som anterior)', legacy: true }
 };
 const Kit = { id: null, inst: null, stereo: false, loading: {}, packs: {}, perc: null, lastRR: {} };
@@ -3823,7 +3825,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v45';
+const APP_VERSION = 'bateria-score-v46';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {

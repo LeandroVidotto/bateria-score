@@ -30,6 +30,14 @@ Licença Creative Commons Atribuição-CompartilhaIgual 3.0 (CC BY-SA 3.0): http
 As amostras em `kit-samples.js` (e o cowbell do timbre Estúdio) foram recortadas e convertidas para MP3; essas amostras
 modificadas seguem sob a mesma licença CC BY-SA 3.0.
 
+**Timbre "Vassourinha"** — Swirly Drums, Karoryfer Samples, CC0 1.0 (domínio público). Kit tocado com vassourinhas;
+foram usadas as amostras com sala ("wet"), com o batedor e a pele de resposta do bumbo somados.
+Amostras: https://github.com/sfzinstruments/karoryfer.swirly-drums
+
+**Timbre "Rock pesado"** — MuldjordKit v1.0, do DrumGizmo (Lars Muldjord), versão SFZ por kinwie.
+Licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/ — os microfones de pele, overheads e sala de cada toque foram
+mixados em estéreo. Amostras: https://github.com/sfzinstruments/DrumGizmo.MuldjordKit
+
 Em todos os timbres as amostras foram recortadas, normalizadas, receberam fade-out e foram convertidas para MP3.
 As músicas e ritmos que você gera com o app são seus.
 
