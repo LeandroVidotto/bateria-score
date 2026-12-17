@@ -3823,7 +3823,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v44';
+const APP_VERSION = 'bateria-score-v45';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
@@ -3832,7 +3832,9 @@ async function checkUpdate(manual) {
   Upd.last = Date.now();
   if (manual) hint('Procurando…');
   try {
-    const r = await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' });
+    // o número da versão vem do GitHub (atualiza em minutos); sem ele, do servidor do app
+    let r = await fetch('https://raw.githubusercontent.com/LeandroVidotto/bateria-score/main/sw.js?m=' + Math.floor(Date.now() / 60000), { mode: 'cors', cache: 'no-store' }).catch(() => null);
+    if (!r || !r.ok) r = await fetch('sw.js?v=' + Date.now(), { cache: 'no-store' });
     const m = r.ok && (await r.text()).match(/const CACHE = '([^']+)'/), latest = m && m[1];
     let tried = ''; try { tried = sessionStorage.getItem('bs-upd') || ''; } catch (e) {}
     const [tv, tt] = tried.split('|'), recent = tv === latest && Date.now() - (+tt || 0) < 10 * 60 * 1000;   // o servidor ainda pode estar entregando a página velha
