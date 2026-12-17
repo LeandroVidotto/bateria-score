@@ -776,7 +776,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="field"><label for="vdReps">Tocar a partitura</label><select id="vdReps"><option value="1">1 vez</option><option value="2">2 vezes</option><option value="4">4 vezes</option></select></div>
       <div class="field"><label for="vdCount">Contagem de um compasso antes<small>O baterista aparece parado enquanto conta</small></label><input type="checkbox" id="vdCount"></div>
       <div class="field"><label for="vdMetro">Metrônomo junto</label><input type="checkbox" id="vdMetro"></div>
-      <div class="field"><label for="vdCut">Troca de câmera</label><select id="vdCut"><option value="auto">Automática, no tempo</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só de frente</option><option value="hands">Perto das mãos</option><option value="fixed">Câmera fixa</option></select></div>
+      <div class="field"><label for="vdCut">Câmera<small>Para um ângulo seu, gire a Bateria 3D na tela e escolha “O ângulo da Bateria 3D”</small></label><select id="vdCut"><optgroup label="Trocando no tempo"><option value="auto">Automática</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só de frente</option><option value="hands">Perto das mãos</option></optgroup><optgroup label="Ângulo fixo"><option value="view">O ângulo da Bateria 3D</option><option value="ang:frente">De frente</option><option value="ang:alto">De frente, do alto</option><option value="fixed">Três quartos</option><option value="ang:esquerda">Diagonal, lado do chimbal</option><option value="ang:direita">Diagonal, lado dos surdos</option><option value="ang:maosF">Mãos, de frente</option><option value="ang:maos">Mãos, por cima do ombro</option><option value="ang:costas">Por trás do baterista</option><option value="ang:pes">Pés</option></optgroup></select></div>
+      <div class="field"><label for="vdScore">Partitura no vídeo<small>Sem ela, o baterista ocupa a tela toda e a vista de cima fica num canto</small></label><input type="checkbox" id="vdScore"></div>
       <div class="field"><label for="vdHuman">Variação humana<small>Pequenas diferenças de tempo e força</small></label><input type="checkbox" id="vdHuman"></div>
       <div class="field"><label for="vdRoom">Ambiência de sala</label><input type="checkbox" id="vdRoom"></div>
     </div>
@@ -5262,9 +5263,16 @@ Store.init().then(list => {
 (function () {
 'use strict';
 const W = 1280, H = 720, FPS = 30, LEAD = 0.15, TAIL = 2.2;
-const FW = 800, FH = 450;                                   // baterista 3D (canto superior esquerdo)
-const MX = 800, MW = 480, MH = 450;                         // kit 3D visto de cima
-const PLATE_Y = 40, PLATE_H = 340;                          // faixa da vista de cima dentro do painel
+// arrumação do quadro: com a partitura (baterista no alto à esquerda, vista de cima à direita, partitura embaixo)
+// ou sem ela (baterista na tela toda e a vista de cima num painel no canto de cima, à direita)
+let FW = 800, FH = 450;                                     // baterista 3D
+let MX = 800, MY = 0, MW = 480, MH = 450;                   // painel da vista de cima
+let PLATE_Y = 40, PLATE_H = 340, PAPER = true;              // faixa da vista de cima dentro do painel; partitura embaixo
+function layout(paper) {
+  PAPER = paper !== false;
+  if (PAPER) { FW = 800; FH = 450; MX = 800; MY = 0; MW = 480; MH = 450; PLATE_Y = 40; PLATE_H = 340; }
+  else { FW = W; FH = H; MW = 380; MH = 336; MX = W - MW - 20; MY = 20; PLATE_Y = 40; PLATE_H = 236; }
+}
 const PAP = { x: 16, y: 462, w: 1248, h: 246, pad: 14 };
 const COL = { R: '#ff7a1a', L: '#2ec5ff', F: '#b78cff', N: '#3ddc84' };
 const RGB = { R: [255, 122, 26], L: [46, 197, 255], F: [183, 140, 255], N: [61, 220, 132] };
@@ -5384,7 +5392,7 @@ function Scene(canvas, plan, sheet) {
   const title = (sc.title || '').trim(), author = (sc.author || '').trim();
   // contorno das peças vistas de cima, já na posição do quadro
   const P3 = {};
-  Object.entries(plan.shapes || {}).forEach(([k, s]) => { P3[k] = { pts: s.pts.map(([x, y]) => [x + MX, y + PLATE_Y]), x: s.x + MX, y: s.y + PLATE_Y, r: s.r, kind: s.kind }; });
+  Object.entries(plan.shapes || {}).forEach(([k, s]) => { P3[k] = { pts: s.pts.map(([x, y]) => [x + MX, y + MY + PLATE_Y]), x: s.x + MX, y: s.y + MY + PLATE_Y, r: s.r, kind: s.kind }; });
   const order = Object.keys(P3).sort((a, b) => RANK[P3[a].kind] - RANK[P3[b].kind]);
   // trocas de linha da partitura (para rolar)
   const rowChanges = []; plan.occ.forEach(x => { const r = sheet.rowOf[x.m]; if (r != null && (!rowChanges.length || rowChanges[rowChanges.length - 1].r !== r)) rowChanges.push({ t: LEAD + x.t0, r }); });
@@ -5443,16 +5451,16 @@ function Scene(canvas, plan, sheet) {
     ctx.restore();
   }
 
-  function plate(src) { if (src) ctx.drawImage(src, MX, PLATE_Y, MW, PLATE_H, MX, PLATE_Y, MW, PLATE_H); }
+  function plate(src) { if (src) ctx.drawImage(src, FW, PLATE_Y, MW, PLATE_H, MX, MY + PLATE_Y, MW, PLATE_H); }
   function drawMap(vt, src) {
-    ctx.fillStyle = '#121419'; ctx.fillRect(MX, 0, MW, MH);
+    if (PAPER) { ctx.fillStyle = '#121419'; ctx.fillRect(MX, MY, MW, MH); } else { rr(MX, MY, MW, MH, 16); ctx.fillStyle = 'rgba(14,16,20,.84)'; ctx.fill(); }
     const mt = vt - LEAD, oc = occAt(mt);
     const bar = oc ? (barNo ? barNo[oc.m] : oc.m + 1) : (vt < plan.footStart ? 0 : null);
-    text(bar ? `Compasso ${bar} de ${barNo ? barNo[nBars - 1] + barsOf(sc.measures[nBars - 1]) - 1 : nBars}` : 'Vista de cima', `600 16px ${UI}`, MX + 18, 27, '#e3e8ef');
-    text(`${plan.bpm} BPM`, `700 16px ${UI}`, MX + MW - 18, 27, '#e3e8ef', 'right');
-    ctx.save(); rr(MX + 8, PLATE_Y, MW - 16, PLATE_H, 10); ctx.clip();
+    text(bar ? `Compasso ${bar} de ${barNo ? barNo[nBars - 1] + barsOf(sc.measures[nBars - 1]) - 1 : nBars}` : 'Vista de cima', `600 16px ${UI}`, MX + 18, MY + 27, '#e3e8ef');
+    text(`${plan.bpm} BPM`, `700 16px ${UI}`, MX + MW - 18, MY + 27, '#e3e8ef', 'right');
+    ctx.save(); rr(MX + 8, MY + PLATE_Y, MW - 16, PLATE_H, 10); ctx.clip();
     plate(src);
-    ctx.fillStyle = 'rgba(8,9,12,.42)'; ctx.fillRect(MX, PLATE_Y, MW, PLATE_H);   // kit apagado; a peça tocada acende
+    ctx.fillStyle = 'rgba(8,9,12,.42)'; ctx.fillRect(MX, MY + PLATE_Y, MW, PLATE_H);   // kit apagado; a peça tocada acende
     const L = lights(vt); if (L.bumbo && P3.pedal) L.pedal = L.bumbo;
     for (const k of order) { const l = L[k]; if (l && l.a > 0.012) light(P3[k], l, src); }
     for (const k of order) { const l = L[k]; if (l && l.a > 0.12 && k !== 'pedal') label(P3[k], l, k); }
@@ -5463,7 +5471,7 @@ function Scene(canvas, plan, sheet) {
       const ws = plan.chips.map(i => ctx.measureText(INST[i].short).width + 22), rows = [[]]; let acc = 0;
       ws.forEach((w, i) => { if (acc && acc + w > MW - 28) { rows.push([]); acc = 0; } rows[rows.length - 1].push(i); acc += w + 6; });
       rows.forEach((row, r) => {
-        const y = PLATE_Y + PLATE_H - 34 - (rows.length - 1 - r) * 31, tot = row.reduce((a, i) => a + ws[i], 0) + 6 * (row.length - 1);
+        const y = MY + PLATE_Y + PLATE_H - 34 - (rows.length - 1 - r) * 31, tot = row.reduce((a, i) => a + ws[i], 0) + 6 * (row.length - 1);
         let x = MX + (MW - tot) / 2;
         row.forEach(i => {
           const inst = plan.chips[i], l = L['x:' + inst], a = l ? l.a : 0, c = RGB[l ? l.hand : 'N'];
@@ -5479,7 +5487,7 @@ function Scene(canvas, plan, sheet) {
     ctx.font = `500 14px ${UI}`;
     const lw = leg.map(([, s]) => ctx.measureText(s).width + 22), lines = [[]]; let acc = 0;
     leg.forEach((it, i) => { if (acc && acc + lw[i] > MW - 28) { lines.push([]); acc = 0; } lines[lines.length - 1].push(i); acc += lw[i] + 16; });
-    let ly = MH - 18 - 22 * (lines.length - 1);
+    let ly = MY + MH - 18 - 22 * (lines.length - 1);
     for (const ln of lines) {
       const tot = ln.reduce((a, i) => a + lw[i], 0) + 16 * (ln.length - 1); let lx = MX + (MW - tot) / 2;
       ln.forEach(i => { const [k, s] = leg[i]; ctx.fillStyle = COL[k]; ctx.beginPath(); ctx.arc(lx + 7, ly - 5, 6.5, 0, Math.PI * 2); ctx.fill(); text(s, `500 14px ${UI}`, lx + 19, ly, '#c9d0da'); lx += lw[i] + 16; });
@@ -5555,7 +5563,7 @@ function Scene(canvas, plan, sheet) {
 
   return {
     ctx,
-    draw(vt, src) { drawFootage(vt, src); drawMap(vt, src); drawPaper(vt); },
+    draw(vt, src) { drawFootage(vt, src); drawMap(vt, src); if (PAPER) drawPaper(vt); },
     segAt(vt) { const s = plan.segs; let lo = 0, hi = s.length - 1, k = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (s[m].t0 <= vt) { k = m; lo = m + 1; } else hi = m - 1; } return s[k]; }
   };
 }
@@ -5830,23 +5838,26 @@ function canvas_captureOk(scene) { return !!scene.ctx.canvas.captureStream; }
 
 /* ================= Tela "Vídeo com baterista" ================= */
 const UI = { plan: null, sheet: null, scene: null, prev: null, busy: false, cancel: false, last: null, lastUrl: null };
-const CUTS = ['auto', '1', '2', 'front', 'hands', 'fixed'];
+const CUTS = ['auto', '1', '2', 'front', 'hands', 'fixed', 'view', 'ang:frente', 'ang:alto', 'ang:esquerda', 'ang:direita', 'ang:maosF', 'ang:maos', 'ang:costas', 'ang:pes'];
 const q = s => document.querySelector(s);
 function opts() {
   const sc = S.score;
   return { bpm: clamp(parseInt(q('#vdBpm').value, 10) || scoreBpm(sc), 20, 300), reps: +q('#vdReps').value || 1, countIn: q('#vdCount').checked, metro: q('#vdMetro').checked,
-    human: q('#vdHuman').checked, room: q('#vdRoom').checked, cut: q('#vdCut').value, foco: q('#vdFoco').value || G.def };
+    human: q('#vdHuman').checked, room: q('#vdRoom').checked, cut: q('#vdCut').value, foco: q('#vdFoco').value || G.def, score: q('#vdScore').checked };
 }
 function rebuild() {
   stopPreview();
   const o = opts();
   try {
-    UI.plan = makePlan(S.score, { ...o, film: tl => Bateria3D.film(cfg3(), { tl, focus: o.foco, cut: o.cut, w: FW, h: FH, tw: MW, th: PLATE_H, ty: PLATE_Y }) }); UI.plan.audioOpts = o;
+    layout(o.score);
+    // o ângulo deixado na Bateria 3D (sem ele, enquanto a Bateria 3D não foi aberta, fica a câmera em três quartos)
+    const view = o.cut === 'view' && Bateria3D.camView ? Bateria3D.camView() : null, cut = o.cut === 'view' && !view ? 'fixed' : o.cut;
+    UI.plan = makePlan(S.score, { ...o, film: tl => Bateria3D.film(cfg3(), { tl, focus: o.foco, cut, view, w: FW, h: FH, tw: MW, th: PLATE_H, ty: PLATE_Y }) }); UI.plan.audioOpts = o;
     UI.sheet = makeSheet(S.score);
     UI.scene = Scene(q('#vdCanvas'), UI.plan, UI.sheet);
     const vt = Math.min(UI.plan.footStart + 0.6, UI.plan.total * 0.3);
     UI.scene.draw(vt, frame3d(UI.plan, UI.scene, vt));
-    setState('');
+    setState(o.cut === 'view' && !view ? 'Abra a Bateria 3D e gire a bateria até o ângulo que quiser; por enquanto o vídeo usa a câmera em três quartos.' : '');
     return true;
   } catch (e) {
     if (UI.plan && UI.plan.film) UI.plan.film.dispose();
@@ -5865,7 +5876,7 @@ async function open() {
   q('#vdCount').checked = pb.countIn !== false; q('#vdMetro').checked = !!pb.metro;
   q('#vdHuman').checked = prefs.human !== false; q('#vdRoom').checked = prefs.room !== false;
   q('#vdKit').innerHTML = Object.entries(KITS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-  q('#vdKit').value = kitId(); q('#vdCut').value = CUTS.includes(prefs.vdCut) ? prefs.vdCut : 'auto';
+  q('#vdKit').value = kitId(); q('#vdCut').value = CUTS.includes(prefs.vdCut) ? prefs.vdCut : 'auto'; q('#vdScore').checked = prefs.vdScore !== false;
   q('#vdProg').hidden = true; setState('');
   q('#vdResult').hidden = !UI.last || UI.last.scoreId !== sc.id || UI.last.modified !== sc.modified;
   openSheet('#videoSheet');
@@ -5919,7 +5930,7 @@ async function generate() {
   if (UI.busy) { UI.cancel = true; return; }
   stopPreview();
   const o = opts();
-  prefs.vdReps = o.reps; prefs.vdCut = o.cut; prefs.vdFoco = o.foco; prefs.human = o.human; prefs.room = o.room; setKit(q('#vdKit').value); savePrefs();
+  prefs.vdReps = o.reps; prefs.vdCut = o.cut; prefs.vdScore = o.score; prefs.vdFoco = o.foco; prefs.human = o.human; prefs.room = o.room; setKit(q('#vdKit').value); savePrefs();
   try { await load3D(); } catch (e) { setState('Não consegui montar o baterista 3D neste aparelho.', true); return; }
   if (!rebuild()) return;
   UI.busy = true; UI.cancel = false; const btn = q('#genVid'); btn.textContent = 'Cancelar';
@@ -5968,7 +5979,7 @@ function wire() {
   q('#vdPlay').addEventListener('click', preview);
   q('#genVid').addEventListener('click', generate);
   q('#sendVid').addEventListener('click', deliver);
-  ['#vdBpm', '#vdReps', '#vdCount', '#vdMetro', '#vdCut', '#vdFoco', '#vdHuman', '#vdRoom'].forEach(id => q(id).addEventListener('change', () => { if (!UI.busy && G.ready) rebuild(); }));
+  ['#vdBpm', '#vdReps', '#vdCount', '#vdMetro', '#vdCut', '#vdScore', '#vdFoco', '#vdHuman', '#vdRoom'].forEach(id => q(id).addEventListener('change', () => { if (!UI.busy && G.ready) rebuild(); }));
   q('#vdKit').addEventListener('change', () => { stopPreview(); setKit(q('#vdKit').value); savePrefs(); });
   new MutationObserver(() => { if (q('#videoSheet').hidden) { stopPreview(); if (UI.busy) UI.cancel = true; else release(); } }).observe(q('#videoSheet'), { attributes: true, attributeFilter: ['hidden'] });
 }
