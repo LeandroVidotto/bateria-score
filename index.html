@@ -5662,12 +5662,18 @@ function pcm(buffer, skip) {
   let peak = 0; for (let i = 0; i < n; i += 2) { const x = Math.abs(L[i]), y = Math.abs(R[i]); if (x > peak) peak = x; if (y > peak) peak = y; }
   return { L, R, n, skip: skip || 0, gain: peak > 0 ? 0.89 / peak : 1, sr: buffer.sampleRate };
 }
+// AAC cru: alguns navegadores entregam cada quadro com o cabeçalho ADTS; dentro do MP4 ele não pode ir
+const unADTS = d => d.length > 9 && d[0] === 0xff && (d[1] & 0xf6) === 0xf0 ? d.subarray(d[1] & 1 ? 7 : 9) : d;
 async function aacTrack(buffer) {
   if (!window.AudioEncoder || !window.AudioData) return null;
-  const cfg = { codec: 'mp4a.40.2', sampleRate: buffer.sampleRate, numberOfChannels: 2, bitrate: 160000 };
-  try { const s = await AudioEncoder.isConfigSupported(cfg); if (!s || !s.supported) return null; } catch (e) { return null; }
+  let cfg = null;
+  for (const c of [{ codec: 'mp4a.40.2', sampleRate: buffer.sampleRate, numberOfChannels: 2, bitrate: 160000, aac: { format: 'aac' } },
+    { codec: 'mp4a.40.2', sampleRate: buffer.sampleRate, numberOfChannels: 2, bitrate: 160000 }]) {
+    try { const s = await AudioEncoder.isConfigSupported(c); if (s && s.supported) { cfg = c; break; } } catch (e) {}
+  }
+  if (!cfg) return null;
   const p = pcm(buffer, 1024), samples = []; let asc = null, err = null;
-  const enc = new AudioEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); samples.push(d); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !asc) asc = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
+  const enc = new AudioEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); samples.push(unADTS(d)); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !asc) asc = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
   try {
     enc.configure(cfg);
     const N = 4096;
@@ -5679,7 +5685,8 @@ async function aacTrack(buffer) {
     }
     await enc.flush(); enc.close();
   } catch (e) { return null; }
-  if (err || !samples.length) return null;
+  // confere se saiu áudio de verdade: um quadro AAC a cada 1024 amostras
+  if (err || samples.length < 0.8 * (p.n - p.skip) / 1024) return null;
   if (!asc) { const fi = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].indexOf(p.sr); asc = U8((2 << 3) | (fi >> 1), ((fi & 1) << 7) | (2 << 3)); }
   return { kind: 'aac', sr: p.sr, delta: 1024, samples, asc };
 }
@@ -5725,7 +5732,11 @@ async function renderMp4(plan, sheet, canvas, onProg, isCancelled) {
   const cfg = await videoConfig();
   if (!cfg) return recordRealtime(plan, scene, buffer, onProg, isCancelled);
   onProg('Preparando o áudio…', 0.05);
-  const audioTrack = (await aacTrack(buffer)) || (await mp3Track(buffer));
+  // o som vai em AAC, que toca em qualquer lugar (iPhone, Fotos, Instagram, WhatsApp). Sem codificador AAC,
+  // grava em tempo real pelo navegador (MP4 com AAC); MP3 dentro do MP4 fica só como último recurso
+  let audioTrack = await aacTrack(buffer);
+  if (!audioTrack && recMp4Aac()) return recordRealtime(plan, scene, buffer, onProg, isCancelled);
+  if (!audioTrack) audioTrack = await mp3Track(buffer);
   const chunks = []; let avcC = null, err = null;
   const enc = new VideoEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); chunks.push({ d, ts: c.timestamp, key: c.type === 'key' }); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !avcC) avcC = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
   enc.configure(cfg);
@@ -5745,10 +5756,17 @@ async function renderMp4(plan, sheet, canvas, onProg, isCancelled) {
   onProg('Montando o MP4…', 0.98);
   return { blob: muxMp4({ w: W, h: H, fps: FPS, chunks, avcC }, audioTrack), ext: 'mp4', seconds: buffer.duration };
 }
+function recMp4Aac() {
+  if (!window.MediaRecorder) return null;
+  for (const t of ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a']) { try { if (MediaRecorder.isTypeSupported(t)) return t; } catch (e) {} }
+  // Safari grava MP4 com AAC mesmo quando não aceita a lista de codecs
+  try { if (/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && !/Chrome|CriOS|Firefox|FxiOS/.test(navigator.userAgent) && MediaRecorder.isTypeSupported('video/mp4')) return 'video/mp4'; } catch (e) {}
+  return null;
+}
 async function recordRealtime(plan, scene, buffer, onProg, isCancelled) {
   if (!window.MediaRecorder || !canvas_captureOk(scene)) throw new Error('semvideo');
   const types = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-  const mime = types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
+  const mime = recMp4Aac() || types.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (e) { return false; } });
   if (!mime) throw new Error('semvideo');
   const ac = audio(), dest = ac.createMediaStreamDestination(), node = ac.createBufferSource(), g = ac.createGain();
   const p = pcm(buffer); g.gain.value = p.gain; node.buffer = buffer; node.connect(g); g.connect(dest);

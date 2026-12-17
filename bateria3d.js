@@ -913,7 +913,7 @@ function contacts() {
     });
     if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .25, [.2, .35]));
     if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .25, [.2, .1])); return; }
-    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.72, .26])
+    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.6, .15])
       : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .3, [.5, -.05])
       : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .25, p.key === 'conducao' ? [.2, .35] : [.2, .15]));
   });
