@@ -93,8 +93,8 @@ function setS(r, ph, th) {
 function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function tex(c) { const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
 {
-  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), pg = new THREE.PlaneGeometry(7, 7);
-  es.background = new THREE.Color(0x0e1218);
+  const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), pg = new THREE.PlaneGeometry(4.2, 5.2);
+  es.background = new THREE.Color(0x090b0e);
   [[0xfff8eb, 0, 8, 0], [0xffd59e, 8, 3.5, 5], [0x8cc8ff, -8, 3.5, 3], [0xfef08a, 0, 4.5, -8]].forEach(([col, x, y, z]) => {
     const m = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({color: col, side: THREE.DoubleSide}));
     m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m);
@@ -387,7 +387,7 @@ const M = {
   micBody: new THREE.MeshStandardMaterial({color: C(0x1a1b1e), metalness: .7, roughness: .3}),
   grille: new THREE.MeshStandardMaterial({color: C(0xb9bec6), metalness: .9, roughness: .45}),
   snareBot: new THREE.MeshStandardMaterial({map: headTex('bot'), roughness: .45, metalness: .35}),
-  bronze: new THREE.MeshStandardMaterial({map: CYM.map, bumpMap: CYM.bump, bumpScale: .003, metalness: .9, roughness: .27, side: THREE.DoubleSide}),
+  bronze: new THREE.MeshStandardMaterial({map: CYM.map, bumpMap: CYM.bump, bumpScale: .003, metalness: .68, roughness: .3, emissive: C(0xffffff), emissiveMap: CYM.map, emissiveIntensity: .16, side: THREE.DoubleSide}),
   rubber: new THREE.MeshStandardMaterial({color: C(0x101113), roughness: .9}),
   cowbell: new THREE.MeshStandardMaterial({color: C(0x1b1c1f), metalness: .6, roughness: .38, side: THREE.DoubleSide}),
   felt: new THREE.MeshStandardMaterial({color: C(0x1c1c1e), roughness: 1}),
@@ -413,6 +413,8 @@ const M = {
   sole: new THREE.MeshStandardMaterial({color: C(0xd9d6cf), roughness: .8}),
   stick: new THREE.MeshStandardMaterial({color: C(0xd2b083), roughness: .42}),
   ring: new THREE.MeshStandardMaterial({color: C(0xefebe3), roughness: .35, metalness: .05}),
+  alu: new THREE.MeshStandardMaterial({color: C(0xbfc4ca), metalness: .9, roughness: .34}),
+  brow: new THREE.MeshStandardMaterial({color: C(0x2b1b11), roughness: .85}),
   badgeIn: new THREE.MeshStandardMaterial({color: C(0x2a2620), metalness: .5, roughness: .35})
 };
 const PM = {
@@ -473,17 +475,24 @@ function ik(A, B, lu, lf, pole) {
   const pd = pole.clone().addScaledVector(dn, -pole.dot(dn)).normalize();
   return A.clone().addScaledVector(dn, a).addScaledVector(pd, h);
 }
-// tripé de ferragem com travas: pernas em ângulos (graus, 0 = para a frente da bateria)
+// tripé de ferragem pesada (double braced): cada perna e cada escora são dois tubos paralelos unidos por pontes,
+// colares cromados e pés de borracha, como nas fotos
 function tripod(p, x, z, h, sp, angs) {
-  const top = V(x, h, z), low = V(x, h * .45, z);
+  const top = V(x, h, z), low = V(x, h * .42, z);
   angs.forEach(d => {
-    const a = rad(d), foot = V(x + Math.sin(a) * sp, .016, z + Math.cos(a) * sp);
-    rod(top, foot, .0085, M.chrome, p);
-    rod(low, top.clone().lerp(foot, .6), .0062, M.chrome, p);
-    mesh(new THREE.CylinderGeometry(.014, .018, .03, Q.s * 2), M.rubber, p).position.set(foot.x, .015, foot.z);
+    const a = rad(d), ca = Math.cos(a), sa = Math.sin(a), foot = V(x + sa * sp, .022, z + ca * sp), sd = V(ca, 0, -sa).multiplyScalar(.0105);
+    const mid = top.clone().lerp(foot, .58);
+    [1, -1].forEach(s => {
+      rod(top.clone().addScaledVector(sd, s * .75), foot.clone().addScaledVector(sd, s), .0056, M.chrome, p);
+      rod(low.clone().addScaledVector(sd, s * .75), mid.clone().addScaledVector(sd, s * 1.02), .0046, M.chrome, p);
+    });
+    [.3, .82].forEach(t => { const q = top.clone().lerp(foot, t); rod(q.clone().addScaledVector(sd, -1), q.clone().addScaledVector(sd, 1), .0034, M.chrome, p); });
+    rod(mid.clone().addScaledVector(sd, -1.25), mid.clone().addScaledVector(sd, 1.25), .0052, M.chrome, p);
+    mesh(new THREE.CylinderGeometry(.013, .017, .036, Q.s * 2), M.rubber, p).position.set(foot.x, .018, foot.z);
   });
-  cyl(.021, .05, M.plastic, p, top);
-  cyl(.017, .028, M.plastic, p, low);
+  cyl(.0235, .048, M.chrome, p, top);
+  cyl(.0185, .032, M.chrome, p, low);
+  cyl(.02, .006, M.plastic, p, top.clone().add(V(0, .027, 0)), false);
 }
 function hoopPts(r, kind) {
   if (kind === 'wood') return [[r + .001, -.018], [r + .013, -.018], [r + .016, -.014], [r + .016, .013], [r + .013, .016], [r + .001, .016], [r + .001, -.018]];
@@ -513,13 +522,13 @@ function drum(d, h, o) {
   const hp = new THREE.LatheGeometry(hoopPts(r, o.wood ? 'wood' : o.die ? 'die' : '').map(q => V2(q[0], q[1])), Q.t), hm = o.wood ? M.woodHoop : M.hoop;
   mesh(hp, hm, top);
   mesh(hp, hm, bot).rotation.x = Math.PI;
-  const n = o.lugs || 8, lugH = h > .3 ? .05 : Math.min(h * .6, .1), lg = new THREE.BoxGeometry(.013, lugH, .017);
-  const rows = h > .3 ? [h * .3, -h * .3] : [0], ro = o.wood ? r + .026 : o.die ? r + .016 : r + .0095, lr = o.die ? r + .013 : r + .0085;
+  const n = o.lugs || 8, lugH = o.wood ? .05 : .034, lg = new THREE.SphereGeometry(1, Q.s * 2, Q.s);
+  const rows = o.wood ? [h * .3, -h * .3] : [h / 2 - .031, -(h / 2 - .031)], ro = o.wood ? r + .026 : o.die ? r + .016 : r + .0095, lr = r + .004;
   const rodL = o.wood ? .1 : o.die ? .07 : .06, rodG = new THREE.CylinderGeometry(.0026, .0026, rodL, 6), earG = new THREE.BoxGeometry(.013, .009, .022);
   const capG = new THREE.CylinderGeometry(.0055, .0055, .007, 8), teeG = new THREE.CylinderGeometry(.003, .003, .05, 6), clawG = new THREE.BoxGeometry(.012, .034, .014);
   for (let i = 0; i < n; i++) {
     const an = (i + .5) / n * Math.PI * 2, cx = Math.cos(an), cz = Math.sin(an);
-    rows.forEach(y => { const l = mesh(lg, M.chrome, body, false); l.position.set(cx * lr, y, cz * lr); l.rotation.y = -an; });
+    rows.forEach(y => { const l = mesh(lg, M.chrome, body, false); l.position.set(cx * lr, y, cz * lr); l.rotation.y = -an; l.scale.set(.0105, lugH / 2, .0085); });
     [[top, 1], [bot, -1]].forEach(([grp, s]) => {
       const rd = mesh(rodG, M.chrome, grp, false); rd.position.set(cx * ro, s * ((o.die ? .012 : .023) - rodL / 2), cz * ro);
       if (o.die) {
@@ -548,6 +557,50 @@ function badge(t, dir, y) {
   u.body.add(b);
 }
 const inLocal = (w, d) => d.clone().applyQuaternion(w.quaternion.clone().invert());
+// junta as malhas filhas diretas de cada grupo que usam o mesmo material numa malha só (menos chamadas de desenho);
+// grupos que se movem (pele, prato, pedal, batedor) continuam separados, cada um com a sua malha juntada
+function mergeStatic(root) {
+  const groups = [];
+  root.traverse(o => { if (!o.isMesh && !o.isBone && o.children.length) groups.push(o); });
+  const v = new THREE.Vector3();
+  groups.forEach(g => {
+    const by = new Map();
+    g.children.forEach(m => {
+      if (!m.isMesh || m.isSkinnedMesh || m.children.length || !m.geometry.index) return;
+      if (!by.has(m.material)) by.set(m.material, []);
+      by.get(m.material).push(m);
+    });
+    by.forEach(list => {
+      if (list.length < 2) return;
+      const hasUv = list.every(m => m.geometry.attributes.uv), pos = [], nor = [], uv = [], idx = [];
+      let base = 0, sh = false;
+      list.forEach(m => {
+        m.updateMatrix();
+        const geo = m.geometry, mx = m.matrix, e = mx.elements, P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv, I = geo.index;
+        // normais: inversa transposta da parte 3x3 da matriz (cofatores), vale também para peças achatadas
+        const a00 = e[0], a01 = e[4], a02 = e[8], a10 = e[1], a11 = e[5], a12 = e[9], a20 = e[2], a21 = e[6], a22 = e[10];
+        const C = [a11 * a22 - a12 * a21, a12 * a20 - a10 * a22, a10 * a21 - a11 * a20, a02 * a21 - a01 * a22, a00 * a22 - a02 * a20, a01 * a20 - a00 * a21, a01 * a12 - a02 * a11, a02 * a10 - a00 * a12, a00 * a11 - a01 * a10];
+        for (let i = 0; i < P.count; i++) {
+          v.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(mx); pos.push(v.x, v.y, v.z);
+          const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i);
+          v.set(C[0] * nx + C[1] * ny + C[2] * nz, C[3] * nx + C[4] * ny + C[5] * nz, C[6] * nx + C[7] * ny + C[8] * nz).normalize(); nor.push(v.x, v.y, v.z);
+          if (hasUv) uv.push(U.getX(i), U.getY(i));
+        }
+        for (let i = 0; i < I.count; i++) idx.push(I.getX(i) + base);
+        base += P.count; sh = sh || m.castShadow;
+        g.remove(m);
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      if (hasUv) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      const mm = new THREE.Mesh(geo, list[0].material);
+      mm.castShadow = sh; mm.receiveShadow = true; mm.userData.pk = list[0].userData.pk;
+      g.add(mm);
+    });
+  });
+}
 function cymGeo(R, bR, bH) {
   const p = [V2(.0065, bH)], n = Math.max(5, Q.l / 6 | 0), m = n * 2, y0 = bH * .19;
   for (let i = 1; i <= n; i++) { const t = i / n; p.push(V2(.0065 + (bR - .0065) * t, bH * (1 - .62 * t * t))); }
@@ -568,36 +621,52 @@ function cymbal(R, bR, bH, nut) {
   g.userData.c = w;
   return g;
 }
-// estante girafa: tripé, tubos com trava, articulação, braço com contrapeso e haste do prato
-// parafuso borboleta: haste curta saindo do encaixe e a borboleta
+// parafuso de aperto em T, cromado: haste curta saindo do encaixe e a alça
 function wing(p, at, dir) {
-  const e = at.clone().addScaledVector(dir, .03);
-  rod(at, e, .0032, M.chrome, p);
-  box(.032, .013, .005, M.plastic, p, e, false).rotation.y = Math.atan2(dir.x, dir.z);
+  const e = at.clone().addScaledVector(dir, .026);
+  rod(at, e, .0034, M.chrome, p);
+  const s = new THREE.Vector3().crossVectors(dir, UP);
+  if (s.lengthSq() < 1e-6) s.set(1, 0, 0);
+  s.normalize();
+  rod(e.clone().addScaledVector(s, -.016), e.clone().addScaledVector(s, .016), .0036, M.chrome, p);
+  [-1, 1].forEach(k => ball(e.clone().addScaledVector(s, k * .016), .0047, M.chrome, p, false));
 }
-// estante girafa: tripé, três tubos com travas e borboletas, articulação dentada, braço com contrapeso e inclinador
+// estante girafa: tripé duplo, três tubos com braçadeiras cromadas, travas de memória e parafusos em T,
+// articulação dentada cromada, braço com contrapeso e inclinador cromado, como nas fotos
 function cymStand(p, b, t, angs, drop) {
   drop = drop || 0;
-  const jy = t.y - .32 - drop, y1 = .34 + (jy - .34) * .45, y2 = .34 + (jy - .34) * .78, to = V(TX - b.x, 0, TZ - b.z).normalize();
-  tripod(p, b.x, b.z, .34, .3, angs);
-  rod(V(b.x, .34, b.z), V(b.x, y1, b.z), .0135, M.chrome, p);
-  cyl(.0185, .03, M.chrome, p, V(b.x, y1, b.z)); cyl(.0165, .012, M.plastic, p, V(b.x, y1 + .021, b.z), false); wing(p, V(b.x, y1, b.z), to);
-  rod(V(b.x, y1, b.z), V(b.x, y2, b.z), .011, M.chrome, p);
-  cyl(.016, .026, M.chrome, p, V(b.x, y2, b.z)); cyl(.014, .01, M.plastic, p, V(b.x, y2 + .018, b.z), false); wing(p, V(b.x, y2, b.z), to);
-  rod(V(b.x, y2, b.z), V(b.x, jy, b.z), .0092, M.chrome, p);
-  const j = V(b.x, jy + .022, b.z), end = V(t.x, t.y - .045 - drop, t.z), dir = end.clone().sub(j).normalize();
+  const jy = t.y - .32 - drop, y1 = .36 + (jy - .36) * .45, y2 = .36 + (jy - .36) * .78, to = V(TX - b.x, 0, TZ - b.z).normalize();
+  tripod(p, b.x, b.z, .36, .32, angs);
+  const clampAt = (y, r) => {
+    cyl(r + .0065, .036, M.chrome, p, V(b.x, y, b.z));
+    cyl(r + .004, .007, M.plastic, p, V(b.x, y + .021, b.z), false);
+    cyl(r + .0075, .011, M.chrome, p, V(b.x, y - .03, b.z));
+    wing(p, V(b.x, y, b.z), to);
+  };
+  rod(V(b.x, .36, b.z), V(b.x, y1, b.z), .0145, M.chrome, p);
+  clampAt(y1, .0125);
+  rod(V(b.x, y1, b.z), V(b.x, y2, b.z), .0118, M.chrome, p);
+  clampAt(y2, .0102);
+  rod(V(b.x, y2, b.z), V(b.x, jy, b.z), .0094, M.chrome, p);
+  const j = V(b.x, jy + .024, b.z), end = V(t.x, t.y - .045 - drop, t.z), dir = end.clone().sub(j).normalize();
   const side = new THREE.Vector3().crossVectors(dir, UP).normalize();
-  cyl(.012, .03, M.chrome, p, V(b.x, jy + .006, b.z));
-  cyl(.024, .028, M.plastic, p, j).quaternion.setFromUnitVectors(UP, side);
+  cyl(.0135, .03, M.chrome, p, V(b.x, jy + .004, b.z));
+  [-1, 1].forEach(k => {
+    const d = cyl(.026, .013, M.chrome, p, j.clone().addScaledVector(side, k * .0075));
+    d.quaternion.setFromUnitVectors(UP, side);
+  });
   wing(p, j.clone().addScaledVector(side, .014), side);
-  rod(j, end, .0082, M.chrome, p);
+  rod(j, end, .0084, M.chrome, p);
   const back = j.clone().addScaledVector(dir, -.11), cw = j.clone().addScaledVector(dir, -.17);
-  rod(j, back, .0082, M.chrome, p);
-  rod(back, cw, .018, M.chrome, p);
-  rod(cw, cw.clone().addScaledVector(dir, -.012), .0165, M.rubber, p);
-  cyl(.014, .022, M.plastic, p, end).quaternion.setFromUnitVectors(UP, side);
+  rod(j, back, .0084, M.chrome, p);
+  rod(back, cw, .019, M.chrome, p);
+  rod(cw, cw.clone().addScaledVector(dir, -.012), .017, M.rubber, p);
+  [-1, 1].forEach(k => {
+    const d = cyl(.016, .01, M.chrome, p, end.clone().addScaledVector(side, k * .0055));
+    d.quaternion.setFromUnitVectors(UP, side);
+  });
   wing(p, end.clone().addScaledVector(side, .011), side);
-  rod(end, V(t.x, t.y + .03 - drop, t.z), .0042, M.chrome, p);
+  rod(end, V(t.x, t.y + .03 - drop, t.z), .0043, M.chrome, p);
 }
 // china: cúpula cilíndrica e borda virada; montado de cabeça para baixo
 function chinaGeo(R, bR, bH) {
@@ -750,16 +819,16 @@ function faceGeo() {
   const L = h => new THREE.Color(h).convertSRGBToLinear();
   const base = L(0xca8763), lipC = L(0xa95a4f), red = L(0xc4705a), dark = L(0x5e3328), brow = L(0x2e1e14), stub = L(0xa07c68), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
-    const x0 = p.getX(i), y = p.getY(i), z = p.getZ(i), low = clamp((-.15 - y) / .85, 0, 1), x = x0 * (1 - .2 * low * low);
+    const x0 = p.getX(i), y = p.getY(i), z = p.getZ(i), low = clamp((-.15 - y) / .85, 0, 1), x = x0 * (1 - .28 * low * low);
     let dz = 0, lp = 0, rd = 0, ml = 0, br = 0, st = 0;
     if (z > 0) {
       const w = Math.min(1, z * 1.5), ax = Math.abs(x);
       dz += .011 * G(x, y, 0, -.45, .5, .38) + .014 * G(x, y, 0, -.86, .3, .13) + .007 * G(ax, y, .3, .27, .3, .065) - .011 * G(ax, y, .34, .11, .14, .09) + .004 * G(ax, y, .55, -.1, .18, .16);
-      if (y < .16) { const t = clamp((.14 - y) / .4, 0, 1); dz += (.006 + .019 * t * t) * (y < -.26 ? Math.exp(-(((y + .26) / .05) ** 2)) : 1) * Math.exp(-((x / (.055 + .075 * t)) ** 2)); }
+      if (y < .16) { const t = clamp((.14 - y) / .4, 0, 1); dz += (.0045 + .0095 * t * t) * (y < -.26 ? Math.exp(-(((y + .26) / .05) ** 2)) : 1) * Math.exp(-((x / (.055 + .075 * t)) ** 2)); }
       dz += .006 * G(ax, y, .12, -.29, .065, .045) + .0035 * G(x, y, 0, -.38, .11, .045) + .0055 * G(x, y, 0, -.45, .22, .038) - .0035 * G(x, y, 0, -.5, .25, .016) + .0065 * G(x, y, 0, -.56, .2, .045) - .004 * G(x, y, 0, -.68, .21, .05);
       dz *= w;
       lp = Math.min(1, 1.2 * Math.max(G(x, y, 0, -.45, .22, .036), G(x, y, 0, -.56, .2, .042))) * w;
-      ml = .55 * G(x, y, 0, -.5, .23, .013) * w;
+      ml = .55 * G(x, y - .06 * (x / .2) * (x / .2), 0, -.5, .21, .013) * w;
       rd = .26 * Math.max(G(ax, y, .5, -.15, .2, .15), G(x, y, 0, -.22, .09, .08)) * w;
       br = G(ax, y, .3, .282, .18, .046) * w * clamp((ax - .07) / .06, 0, 1);
       st = .12 * w * clamp((-.3 - y) / .18, 0, 1) * (1 - .8 * lp) + .08 * w * G(x, y, 0, -.42, .28, .05) * (1 - lp);
@@ -780,10 +849,10 @@ function hairGeo() {
   const dk = new THREE.Color(0x2c1d13).convertSRGBToLinear(), lt = new THREE.Color(0x5f4130).convertSRGBToLinear();
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const wf = clamp((z - .1) / .4, 0, 1), wb = clamp((-z - .05) / .45, 0, 1), yl = wf * (.6 - .28 * x * x) + wb * -.5 + (1 - wf - wb) * .2;
+    const wf = clamp((z - .1) / .4, 0, 1), wb = clamp((-z - .05) / .45, 0, 1), yl = wf * (.5 - .26 * x * x) + wb * -.5 + (1 - wf - wb) * .2;
     const t = clamp((y - yl) / .07, 0, 1), sm = t * t * (3 - 2 * t);
     const stripe = Math.sin(70 * (x * .8 + z * .2) + 6 * y) * .5 + .5, n = Math.sin(23 * x + 1.3) * Math.sin(19 * y + .7) * Math.sin(21 * z + 2.1);
-    const off = -.01 + sm * (.0115 + .017 * Math.max(0, y) * Math.max(0, y) + sm * sm * .002 * n + .006 * clamp(x + .2, 0, 1) * Math.max(0, y));
+    const off = -.01 + sm * (.012 + .024 * Math.max(0, y) * Math.max(0, y) + sm * sm * .002 * n + .006 * clamp(x + .2, 0, 1) * Math.max(0, y));
     p.setXYZ(i, x * (.076 + off), y * (.11 + off), z * (.097 + off));
     c.copy(dk).lerp(lt, clamp(.35 + .45 * n + .15 * stripe, 0, 1) * .75);
     col.push(c.r, c.g, c.b);
@@ -862,7 +931,7 @@ function solvePose(st) {
   const Mx = [];
   Mx[0] = new THREE.Matrix4().makeTranslation(PELV.x, PELV.y, PELV.z);
   Mx[1] = new THREE.Matrix4().makeRotationFromQuaternion(qc).setPosition(SPB);
-  const qh = qc.clone().multiply(qAx(Y_, st.hy)).multiply(qAx(X_, .14 + st.hp));
+  const qh = qc.clone().multiply(qAx(Y_, st.hy)).multiply(qAx(X_, .03 + st.hp));
   Mx[2] = new THREE.Matrix4().makeRotationFromQuaternion(qh).setPosition(tp(TOR.neck));
   const arms = [0, 1].map(s => {
     const A = st.arm[s], a = armPose(s, tp(TOR.sh[s]), A.c, A.lf, A.lw, fwd), b = 3 + s * 3;
@@ -936,23 +1005,23 @@ function drummer(st) {
   // tronco: cintura, abdômen, peito, peitorais, costas, trapézio e ombros (camiseta)
   tor(0, .03, .005, .158, .075, .118, .05, 2);
   tor(0, .1, .012, .152, .1, .112, .05);
-  tor(0, .22, .02, .17, .12, .118, .05);
-  tor(0, .32, .016, .18, .1, .114, .05);
+  tor(0, .22, .02, .163, .12, .113, .05);
+  tor(0, .32, .016, .17, .1, .108, .05);
   [1, -1].forEach(s => tor(s * .072, .315, .07, .072, .058, .04, .03));
   tor(0, .37, -.03, .16, .07, .09, .05);
-  [1, -1].forEach(s => tor(s * .1, .425, -.012, .09, .034, .06, .04));
+  [1, -1].forEach(s => tor(s * .1, .425, -.012, .083, .029, .054, .04));
   // pescoço: base no tronco, alto na cabeça
-  cap(tp(V(0, .43, .005)), tp(TOR.neck), .061, .057, .025, 1, 1);
-  cap(tp(TOR.neck), tp(TOR.neck).add(V(0, .06, .03).applyQuaternion(qc)), .056, .052, .02, 1, 2);
+  cap(tp(V(0, .43, .005)), tp(TOR.neck), .055, .051, .025, 1, 1);
+  cap(tp(TOR.neck), tp(TOR.neck).add(V(0, .06, .03).applyQuaternion(qc)), .05, .047, .02, 1, 2);
   // braços: deltoide e manga da camiseta, bíceps e tríceps, antebraço, punho e palma
   P0.arms.forEach((a, s) => {
     const b = 3 + s * 3, m = s ? -1 : 1, ua = a.E.clone().sub(a.S).normalize(), fa = a.W.clone().sub(a.E).normalize();
     const at = (t) => a.S.clone().lerp(a.E, t), af = (t) => a.E.clone().lerp(a.W, t);
-    ellY(a.S.clone().addScaledVector(ua, .02).add(TXa.clone().multiplyScalar(m * .008)), ua, TXa, .064, .071, .064, .03, 0, b);
-    cap(a.S.clone().addScaledVector(ua, .04), at(.55), .067, .063, .02, 0, b);
+    ellY(a.S.clone().addScaledVector(ua, .02).add(TXa.clone().multiplyScalar(m * .008)), ua, TXa, .059, .067, .059, .03, 0, b);
+    cap(a.S.clone().addScaledVector(ua, .04), at(.55), .063, .06, .02, 0, b);
     cap(at(.08), a.E, .053, .044, .01, 1, b);
     ellY(at(.5).addScaledVector(TZa, .012), ua, TXa, .046, .088, .049, .02, 1, b);
-    ellY(af(.22), fa, a.ne, .051, .084, .046, .02, 1, b + 1);
+    ellY(af(.22), fa, a.ne, .048, .082, .044, .02, 1, b + 1);
     cap(a.E.clone().addScaledVector(fa, -.01), a.W, .044, .03, .015, 1, b + 1);
     const at3 = (p, q, r) => a.H.clone().addScaledVector(a.x, p * m).addScaledVector(a.u, q).addScaledVector(a.f, r), Pc = at3(.016, .02, -.014);
     cap(a.W, Pc, .026, .022, .015, 1, b + 2);
@@ -981,15 +1050,22 @@ function drummer(st) {
   body.bind(new THREE.Skeleton(bones));
   // cabeça presa ao osso da cabeça: rosto, olhos, orelhas e cabelo
   const hd = new THREE.Group(); hd.position.set(0, .1, .03); hd.scale.setScalar(1.12); bones[2].add(hd);
-  mesh(faceGeo(), M.face, hd);
+  const fg = faceGeo(), fp = fg.attributes.position;
+  mesh(fg, M.face, hd);
+  const surfZ = (x, y) => { let z = 0; for (let i = 0; i < fp.count; i++) if (Math.abs(fp.getX(i) - x) < .004 && Math.abs(fp.getY(i) - y) < .004) z = Math.max(z, fp.getZ(i)); return z; };
   [1, -1].forEach(s => {
-    const e = V(s * .0275, .0132, .0745);
-    ball(e, .0118, M.eyeW, hd, false);
-    ball(e.clone().add(V(0, 0, .0088)), .0069, M.iris, hd, false).scale.set(1, 1, .45);
-    ball(e.clone().add(V(0, 0, .0109)), .0033, M.pupil, hd, false).scale.set(1, 1, .4);
-    const up = mesh(new THREE.SphereGeometry(.0127, Q.s * 2, Q.s, 0, Math.PI * 2, 0, Math.PI * .3), M.skin, hd, false); up.position.copy(e); up.rotation.x = .42;
-    const dn = mesh(new THREE.SphereGeometry(.0125, Q.s * 2, Q.s, 0, Math.PI * 2, Math.PI * .74, Math.PI * .26), M.skin, hd, false); dn.position.copy(e); dn.rotation.x = -.3;
+    const e = V(s * .029, .0132, .0738);
+    ball(e, .0128, M.eyeW, hd, false);
+    ball(e.clone().add(V(0, 0, .0094)), .0084, M.iris, hd, false).scale.set(1, 1, .45);
+    ball(e.clone().add(V(0, 0, .012)), .0036, M.pupil, hd, false).scale.set(1, 1, .4);
+    const up = mesh(new THREE.SphereGeometry(.0137, Q.s * 2, Q.s, 0, Math.PI * 2, 0, Math.PI * .3), M.skin, hd, false); up.position.copy(e); up.rotation.x = .2;
+    const dn = mesh(new THREE.SphereGeometry(.0135, Q.s * 2, Q.s, 0, Math.PI * 2, Math.PI * .74, Math.PI * .26), M.skin, hd, false); dn.position.copy(e); dn.rotation.x = -.12;
     ball(V(s * .0082, -.0338, .1045), .003, M.nostril, hd, false).scale.set(1.3, .55, 1);
+    [[.017, .0318, .06], [.029, .0332, .02], [.04, .0312, -.16]].forEach(([bx, by, rz]) => {
+      const b = ball(V(s * bx, by, surfZ(s * bx, by) + .0009), 1, M.brow, hd, false); b.scale.set(.0098, .0021, .003); b.rotation.set(0, s * (.12 + bx * 7), s * rz);
+    });
+    // linha dos cílios na borda da pálpebra de cima
+    const ls = mesh(new THREE.SphereGeometry(.0139, Q.s * 3, Q.s, 0, Math.PI * 2, Math.PI * .28, Math.PI * .045), M.brow, hd, false); ls.position.copy(e); ls.rotation.x = .2;
     const ear = ball(V(s * .077, -.006, -.006), .029, M.skin, hd); ear.scale.set(.28, 1, .6); ear.rotation.y = s * .25;
     ball(V(s * .0805, -.004, -.004), .016, M.skinD, hd, false).scale.set(.26, .7, .48);
   });
@@ -1122,7 +1198,7 @@ function build() {
   box(.09, .014, .07, M.dark, pd, V(KX, .015, -.585));
   // plataforma com pivô no calcanhar: afunda quando o pé toca
   const kb = new THREE.Group(); kb.position.copy(PED.k.o); kb.rotation.x = -.16; pd.add(kb);
-  box(.085, .012, .25, M.dark, kb, V(0, .006, .125));
+  box(.085, .012, .25, M.alu, kb, V(0, .006, .125));
   box(.07, .003, .09, M.rubber, kb, V(0, .0135, .17), false);
   [1, -1].forEach(s => rod(V(KX + s * .058, .008, -.29), V(KX + s * .058, .2, -.29), .008, M.chrome, pd));
   rod(V(KX - .07, .19, -.29), V(KX + .07, .19, -.29), .006, M.chrome, pd);
@@ -1138,15 +1214,23 @@ function build() {
 
   // Tons 10" x 8" e 12" x 9", inclinados para o baterista, presos no suporte duplo
   const J = V(KX, .67, .005), hold = new THREE.Group();
-  rod(V(KX, .59, .04), J, .0125, M.chrome, hold);
-  ball(J, .024, M.plastic, hold);
+  box(.064, .012, .1, M.chrome, hold, V(KX, .58, .035));
+  rod(V(KX, .584, .035), J, .0165, M.chrome, hold);
+  cyl(.022, .012, M.chrome, hold, V(KX, .612, .025));
+  box(.07, .052, .052, M.chrome, hold, J);
+  wing(hold, J.clone().add(V(0, 0, .027)), V(0, 0, 1));
   [[.254, .203, .13, .78, -.07, .1, 'tom1', 'Tom 10"', [.25, .45, .2]], [.305, .229, -.27, .79, -.05, -.1, 'tom2', 'Tom 12"', [-.25, .45, .2]]].forEach(([d, h, x, y, z, rz, snd, name, ex]) => {
     const t = drum(d, h, {lugs: 6, die: true, top: M.head, bot: M.reso});
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.38, 0, rz); w.add(t); badge(t, inLocal(w, V(0, 0, 1)));
     const loc = J.clone().sub(w.position).applyQuaternion(w.quaternion.clone().invert());
     const dl = V(loc.x, 0, loc.z).normalize(), bl = V(dl.x * (d / 2 + .02), -h * .12, dl.z * (d / 2 + .02));
     box(.034, .05, .03, M.chrome, w, bl).rotation.y = -Math.atan2(dl.z, dl.x);
-    rod(J, bl.clone().applyQuaternion(w.quaternion).add(w.position), .0085, M.chrome, hold);
+    const bw = bl.clone().applyQuaternion(w.quaternion).add(w.position), ad = bw.clone().sub(J).normalize();
+    rod(J, bw, .0095, M.chrome, hold);
+    [[.055, .021, .05], [bw.distanceTo(J) - .03, .017, .036]].forEach(([k, rr, ll]) => {
+      const hc = mesh(new THREE.CylinderGeometry(rr, rr, ll, Q.s * 2), M.chrome, hold); hc.position.copy(J).addScaledVector(ad, k); hc.quaternion.setFromUnitVectors(UP, ad);
+      wing(hold, hc.position.clone().add(V(0, rr, 0)), UP);
+    });
     add(snd, name, 'tons', w, ex, snd, 'drum', {drum: t});
   });
   add('suporte', 'Suporte dos tons', 'ferragens', hold, [0, .25, .3]);
@@ -1156,9 +1240,9 @@ function build() {
   spl.position.copy(SPL); spl.rotation.set(-.32, 0, 0);
   add('splash', 'Splash 10"', 'pratos', spl, [0, .45, .3], 'splash', 'cym', {c: spl.userData.c, R: .127});
   const sa = new THREE.Group(), se = V(SPL.x, SPL.y - .05, SPL.z);
-  cyl(.017, .03, M.plastic, sa, V(KX, .64, .016));
+  cyl(.019, .03, M.chrome, sa, V(KX, .64, .016)); wing(sa, V(KX, .64, .036), V(0, 0, 1));
   rod(V(KX, .64, .016), se, .0085, M.chrome, sa);
-  ball(se, .014, M.plastic, sa);
+  ball(se, .016, M.chrome, sa); wing(sa, se.clone().add(V(.016, 0, 0)), V(1, 0, 0));
   rod(se, V(SPL.x, SPL.y + .025, SPL.z), .0042, M.chrome, sa);
   add('splash-estante', 'Braço do splash', 'ferragens', sa, [0, .25, .3]);
 
@@ -1185,7 +1269,7 @@ function build() {
   const ss = new THREE.Group(), by = SN.y - .11;
   tripod(ss, SN.x, SN.z, .2, .16, [0, 120, 200]);
   rod(V(SN.x, .19, SN.z), V(SN.x, by, SN.z), .011, M.chrome, ss);
-  ball(V(SN.x, by, SN.z), .02, M.plastic, ss);
+  ball(V(SN.x, by, SN.z), .022, M.chrome, ss);
   wing(ss, V(SN.x, by, SN.z), V(1, 0, 0));
   [30, 150, 270].forEach(dg => { const a = rad(dg), e = V(SN.x + Math.sin(a) * .172, SN.y - .086, SN.z + Math.cos(a) * .172); rod(V(SN.x, by, SN.z), e, .006, M.chrome, ss); ball(e, .01, M.rubber, ss, false); });
   add('estante-caixa', 'Estante da caixa', 'ferragens', ss, [.3, 0, -.15]);
@@ -1196,8 +1280,8 @@ function build() {
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.05, 0, -.04); w.add(t); badge(t, inLocal(w, V(0, 0, 1)), h * .1);
     legs.forEach(dg => {
       const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), f = V(sa * (r + .1), -y + .016, ca * (r + .1));
-      box(.03, .045, .032, M.chrome, w, V(sa * (r + .014), h * .22, ca * (r + .014))).rotation.y = a;
-      rod(V(sa * (r + .03), h * .22, ca * (r + .03)), f, .0085, M.chrome, w);
+      box(.03, .05, .032, M.chrome, w, V(sa * (r + .014), h * .22, ca * (r + .014))).rotation.y = a; wing(w, V(sa * (r + .03), h * .22 + .012, ca * (r + .03)), V(sa, 0, ca));
+      rod(V(sa * (r + .03), h * .22, ca * (r + .03)), f, .0098, M.chrome, w);
       mesh(new THREE.CylinderGeometry(.012, .016, .025, Q.s * 2), M.rubber, w).position.copy(f);
     });
     add(snd, name, 'surdos', w, ex, snd, 'drum', {drum: t});
@@ -1213,13 +1297,13 @@ function build() {
   const hs = new THREE.Group();
   tripod(hs, HAT.x, HAT.z, .3, .22, [0, 120, 240]);
   rod(V(HAT.x, .28, HAT.z), V(HAT.x, .62, HAT.z), .0135, M.chrome, hs);
-  cyl(.019, .034, M.plastic, hs, V(HAT.x, .62, HAT.z));
+  cyl(.02, .036, M.chrome, hs, V(HAT.x, .62, HAT.z)); cyl(.021, .011, M.chrome, hs, V(HAT.x, .592, HAT.z));
   wing(hs, V(HAT.x, .62, HAT.z), V(TX - HAT.x, 0, TZ - HAT.z).normalize());
   rod(V(HAT.x, .62, HAT.z), V(HAT.x, HAT.y - .04, HAT.z), .011, M.chrome, hs);
   cyl(.026, .012, M.felt, hs, V(HAT.x, HAT.y - .036, HAT.z));
   rod(V(HAT.x, HAT.y - .04, HAT.z), V(HAT.x, HAT.y + .1, HAT.z), .004, M.chrome, hs);
   const hb = new THREE.Group(); hb.position.copy(PED.h.o); hb.rotation.order = 'YXZ'; hb.rotation.y = HY; hb.rotation.x = -.05; hs.add(hb);
-  box(.085, .012, .28, M.dark, hb, V(0, .006, .14));
+  box(.085, .012, .28, M.alu, hb, V(0, .006, .14));
   box(.07, .003, .1, M.rubber, hb, V(0, .0135, .2), false);
   box(.09, .014, .07, M.dark, hs, hatHeel(.335, .015)).rotation.y = HY;
   rod(hatHeel(.05, .085), V(HAT.x, .28, HAT.z), .005, M.dark, hs);
@@ -1254,6 +1338,7 @@ function build() {
   CT = contacts();
   add('baterista', 'Baterista', 'baterista', drummer(restSt([CT.caixa[0], CT.chimbal[1]])), [0, 0, -.45]);
   Object.assign(RIG, {kb, hb, beater: bt});
+  PARTS.forEach(p => { if (p.key !== 'baterista') mergeStatic(p.obj); });
 
   applyVis();
 }
