@@ -5598,13 +5598,20 @@ const MATRIX = cat([0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000].map(U32));
 function u32s(arr, signed) { const o = new Uint8Array(arr.length * 4), dv = new DataView(o.buffer); arr.forEach((v, i) => signed ? dv.setInt32(i * 4, v) : dv.setUint32(i * 4, v >>> 0)); return o; }
 const desc = (tag, body) => cat([U8(tag, body.length), body]);
 function runs(arr) { const r = []; for (const v of arr) { if (r.length && r[r.length - 1][1] === v) r[r.length - 1][0]++; else r.push([1, v]); } return r; }
-function trak(t, offsets) {
+function trak(t, offsets, mov) {
   const vid = t.kind === 'vide';
   const tkhd = fbox('tkhd', 0, 3, U32(0), U32(0), U32(t.id), U32(0), U32(t.durMs), Z(8), U16(0), U16(0), U16(vid ? 0 : 0x100), U16(0), MATRIX, U32(vid ? t.w * 65536 : 0), U32(vid ? t.h * 65536 : 0));
   const mdhd = fbox('mdhd', 0, 0, U32(0), U32(0), U32(t.ts), U32(t.durTs), U16(0x55c4), U16(0));
-  const hdlr = fbox('hdlr', 0, 0, U32(0), te.encode(t.kind), Z(12), te.encode(vid ? 'VideoHandler\0' : 'SoundHandler\0'));
+  const hn = vid ? 'VideoHandler' : 'SoundHandler', hdlr = mov ? fbox('hdlr', 0, 0, te.encode('mhlr'), te.encode(t.kind), Z(12), U8(hn.length), te.encode(hn)) : fbox('hdlr', 0, 0, U32(0), te.encode(t.kind), Z(12), te.encode(hn + '\0'));
   const xmhd = vid ? fbox('vmhd', 0, 1, Z(8)) : fbox('smhd', 0, 0, Z(4));
   const dinf = box('dinf', fbox('dref', 0, 0, U32(1), fbox('url ', 0, 1)));
+  if (t.pcm) {   // som PCM: um quadro por amostra, em blocos (stsc), tamanho fixo de 4 bytes
+    const tot = t.pcm.reduce((x, y) => x + y, 0), sc = [];
+    t.pcm.forEach((f, i) => { if (!sc.length || sc[sc.length - 1][1] !== f) sc.push([i + 1, f, 1]); });
+    const stbl = box('stbl', fbox('stsd', 0, 0, U32(1), t.entry), fbox('stts', 0, 0, U32(1), u32s([tot, 1])), fbox('stsc', 0, 0, U32(sc.length), u32s(sc.flat())),
+      fbox('stsz', 0, 0, U32(4), U32(tot)), fbox('stco', 0, 0, U32(offsets.length), u32s(offsets)));
+    return box('trak', tkhd, box('mdia', mdhd, hdlr, box('minf', xmhd, dinf, stbl)));
+  }
   const sttsR = runs(t.deltas);
   const parts = [fbox('stsd', 0, 0, U32(1), t.entry), fbox('stts', 0, 0, U32(sttsR.length), u32s(sttsR.flat()))];
   if (t.cts) { const r = runs(t.cts), neg = t.cts.some(x => x < 0); parts.push(fbox('ctts', neg ? 1 : 0, 0, U32(r.length), cat(r.map(([c, v]) => cat([U32(c), u32s([v], neg)]))))); }
@@ -5620,7 +5627,7 @@ function annexbToAvc(chunks) {   // se o codificador entregar "Annex B": monta o
   const avcC = cat([U8(1, sps[1], sps[2], sps[3], 0xff, 0xe1), U16(sps.length), sps, U8(1), U16(pps.length), pps]);
   return { samples, avcC };
 }
-function muxMp4(v, a) {
+function muxMp4(v, a, mov) {
   // v: { w, h, fps, chunks:[{d, ts, key}], avcC }   a: { kind:'aac'|'mp3', sr, delta, samples:[Uint8Array], asc }
   let vs = v.chunks.map(c => c.d), avcC = v.avcC;
   if (!avcC) { const r = annexbToAvc(v.chunks); vs = r.samples; avcC = r.avcC; }
@@ -5631,7 +5638,13 @@ function muxMp4(v, a) {
   const vt = { id: 1, kind: 'vide', w: v.w, h: v.h, ts: vts, durTs: n * fd, durMs: Math.round(n * 1000 / v.fps), deltas: new Array(n).fill(fd), sizes: vs.map(s => s.length), keys: v.chunks.map(c => c.key), cts,
     entry: box('avc1', Z(6), U16(1), Z(16), U16(v.w), U16(v.h), U32(0x480000), U32(0x480000), U32(0), U16(1), Z(32), U16(0x18), U16(0xffff), box('avcC', avcC)) };
   const tracks = [vt], lists = [vs];
-  if (a && a.samples.length) {
+  if (a && a.kind === 'pcm' && a.samples.length) {
+    // PCM 16 bits estéreo ('sowt'): cada amostra do arquivo é um quadro de som de 4 bytes, gravados em blocos
+    const tot = a.frames.reduce((x, y) => x + y, 0);
+    tracks.push({ id: 2, kind: 'soun', ts: a.sr, durTs: tot, durMs: Math.round(tot * 1000 / a.sr), deltas: a.frames, sizes: a.samples.map(s => s.length), pcm: a.frames,
+      entry: box('sowt', Z(6), U16(1), Z(8), U16(2), U16(16), U16(0), U16(0), U32(a.sr * 65536)) });
+    lists.push(a.samples);
+  } else if (a && a.samples.length) {
     const oti = a.kind === 'mp3' ? 0x6b : 0x40, br = a.kind === 'mp3' ? 160000 : 160000;
     const dcd = desc(4, cat([U8(oti, 0x15), U8(0, 0x18, 0), U32(br), U32(br), a.asc ? desc(5, a.asc) : Z(0)]));
     const esds = fbox('esds', 0, 0, desc(3, cat([U16(2), U8(0), dcd, desc(6, U8(2))])));
@@ -5647,13 +5660,13 @@ function muxMp4(v, a) {
   const rel = tracks.map(t => new Array(t.sizes.length)); let pos = 0;
   for (const o of order) { rel[o.ti][o.i] = pos; pos += tracks[o.ti].sizes[o.i]; }
   const durMs = Math.max(...tracks.map(t => t.durMs));
-  const ftyp = box('ftyp', te.encode('isom'), U32(512), te.encode('isomiso2avc1mp41'));
-  const moovOf = offs => box('moov', fbox('mvhd', 0, 0, U32(0), U32(0), U32(1000), U32(durMs), U32(0x10000), U16(0x100), Z(10), MATRIX, Z(24), U32(tracks.length + 1)), ...tracks.map((t, i) => trak(t, offs[i])));
+  const ftyp = mov ? box('ftyp', te.encode('qt  '), U32(0x200), te.encode('qt  ')) : box('ftyp', te.encode('isom'), U32(512), te.encode('isomiso2avc1mp41'));
+  const moovOf = offs => box('moov', fbox('mvhd', 0, 0, U32(0), U32(0), U32(1000), U32(durMs), U32(0x10000), U16(0x100), Z(10), MATRIX, Z(24), U32(tracks.length + 1)), ...tracks.map((t, i) => trak(t, offs[i], mov)));
   const base = ftyp.length + moovOf(rel).length + 8;
   const moov = moovOf(rel.map(r => r.map(x => x + base)));
   const parts = [ftyp, moov, U32(8 + pos), te.encode('mdat')];
   for (const o of order) parts.push(lists[o.ti][o.i]);
-  return new Blob(parts, { type: 'video/mp4' });
+  return new Blob(parts, { type: mov ? 'video/quicktime' : 'video/mp4' });
 }
 
 /* ================= Áudio do vídeo ================= */
@@ -5693,6 +5706,20 @@ async function aacTrack(buffer) {
   if (fi < 0) return null;
   asc = U8((2 << 3) | (fi >> 1), ((fi & 1) << 7) | (2 << 3));
   return { kind: 'aac', sr: p.sr, delta: 1024, samples, asc };
+}
+// iPhone, iPad e Safari no Mac: o som vai sem compressão (o mesmo som do MP3 exportado), num .mov que o iPhone sempre toca
+const APPLE = (() => { const u = navigator.userAgent; return /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && (navigator.maxTouchPoints > 1 || !/Chrome|CriOS|Firefox|FxiOS|Edg/.test(u))); })();
+function pcmTrack(buffer) {
+  const p = pcm(buffer), FR = 4096, samples = [], frames = [];
+  for (let i = 0; i < p.n; i += FR) {
+    const len = Math.min(FR, p.n - i), b = new Uint8Array(len * 4), dv = new DataView(b.buffer);
+    for (let k = 0; k < len; k++) {
+      dv.setInt16(k * 4, clamp(Math.round(p.L[i + k] * p.gain * 32767), -32767, 32767), true);
+      dv.setInt16(k * 4 + 2, clamp(Math.round(p.R[i + k] * p.gain * 32767), -32767, 32767), true);
+    }
+    samples.push(b); frames.push(len);
+  }
+  return { kind: 'pcm', sr: p.sr, samples, frames };
 }
 async function mp3Track(buffer) {
   if (!window.lamejs) await loadScript('lame.min.js');
@@ -5738,9 +5765,10 @@ async function renderMp4(plan, sheet, canvas, onProg, isCancelled) {
   onProg('Preparando o áudio…', 0.05);
   // o som vai em AAC, que toca em qualquer lugar (iPhone, Fotos, Instagram, WhatsApp). Sem codificador AAC,
   // grava em tempo real pelo navegador (MP4 com AAC); MP3 dentro do MP4 fica só como último recurso
-  let audioTrack = await aacTrack(buffer);
+  let audioTrack = APPLE || window.__bsMov ? pcmTrack(buffer) : await aacTrack(buffer);
   if (!audioTrack && recMp4Aac()) return recordRealtime(plan, scene, buffer, onProg, isCancelled);
   if (!audioTrack) audioTrack = await mp3Track(buffer);
+  const mov = audioTrack.kind === 'pcm';
   const chunks = []; let avcC = null, err = null;
   const enc = new VideoEncoder({ output: (c, meta) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); chunks.push({ d, ts: c.timestamp, key: c.type === 'key' }); const ds = meta && meta.decoderConfig && meta.decoderConfig.description; if (ds && !avcC) avcC = new Uint8Array(ds instanceof ArrayBuffer ? ds.slice(0) : ds.buffer.slice(ds.byteOffset, ds.byteOffset + ds.byteLength)); }, error: e => { err = e; } });
   enc.configure(cfg);
@@ -5758,7 +5786,7 @@ async function renderMp4(plan, sheet, canvas, onProg, isCancelled) {
   await enc.flush(); enc.close();
   if (err) throw err;
   onProg('Montando o MP4…', 0.98);
-  return { blob: muxMp4({ w: W, h: H, fps: FPS, chunks, avcC }, audioTrack), ext: 'mp4', seconds: buffer.duration };
+  return { blob: muxMp4({ w: W, h: H, fps: FPS, chunks, avcC }, audioTrack, mov), ext: mov ? 'mov' : 'mp4', seconds: buffer.duration, audio: audioTrack ? (mov ? 'sem compressão' : audioTrack.kind.toUpperCase()) : 'nenhum' };
 }
 function recMp4Aac() {
   if (!window.MediaRecorder) return null;
@@ -5796,7 +5824,7 @@ async function recordRealtime(plan, scene, buffer, onProg, isCancelled) {
   rec.stop(); await stopped;
   if (isCancelled()) throw new Error('cancel');
   const mp4 = mime.startsWith('video/mp4');
-  return { blob: new Blob(parts, { type: mp4 ? 'video/mp4' : 'video/webm' }), ext: mp4 ? 'mp4' : 'webm', seconds: buffer.duration };
+  return { blob: new Blob(parts, { type: mp4 ? 'video/mp4' : 'video/webm' }), ext: mp4 ? 'mp4' : 'webm', seconds: buffer.duration, audio: 'gravado em tempo real' };
 }
 function canvas_captureOk(scene) { return !!scene.ctx.canvas.captureStream; }
 
@@ -5909,7 +5937,7 @@ async function generate() {
     const mins = Math.floor(r.seconds / 60), secs = Math.round(r.seconds % 60);
     q('#vdInfo').textContent = `${name} · ${mins}:${String(secs).padStart(2, '0')} · ${(r.blob.size / 1048576).toFixed(1)} MB`;
     q('#vdResult').hidden = false; q('#vdProg').hidden = true;
-    setState(`Vídeo pronto em ${Math.round((performance.now() - t0) / 1000)} s. Assista abaixo e toque em Enviar vídeo.`);
+    setState(`Vídeo pronto em ${Math.round((performance.now() - t0) / 1000)} s (som: ${r.audio || '?'}). Assista abaixo e toque em Enviar vídeo.`);
     q('#vdResult').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   } catch (e) {
     q('#vdProg').hidden = true;

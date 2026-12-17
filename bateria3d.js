@@ -130,6 +130,92 @@ placeKey();
 
 /* ---------- texturas ---------- */
 function woodTex() {
+  // folheado de raiz (burl) com degradê preto nas duas bordas (black burst), como a bateria das fotos.
+  // Ruído periódico na horizontal: a textura dá a volta no casco sem emenda
+  const W = 1024, H = 384, [c, g] = cnv(W, H), [b, h] = cnv(W, H), im = g.createImageData(W, H), bm = h.createImageData(W, H);
+  const P = new Uint8Array(512); for (let i = 0; i < 256; i++) P[i] = i;
+  let sd = 9; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 255; i > 0; i--) { const j = (rr() * (i + 1)) | 0, t = P[i]; P[i] = P[j]; P[j] = t; }
+  for (let i = 0; i < 256; i++) P[i + 256] = P[i];
+  const hs = (i, j) => P[P[i & 255] + (j & 255)] / 255;
+  const vn = (x, y, per) => {
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const x0 = ((xi % per) + per) % per, x1 = (x0 + 1) % per, a = hs(x0, yi), bb = hs(x1, yi), cc = hs(x0, yi + 1), d = hs(x1, yi + 1);
+    return a + (bb - a) * u + (cc - a) * v + (a - bb - cc + d) * u * v;
+  };
+  const fbm = (x, y, per) => { let s = 0, a = .5, f = 1; for (let o = 0; o < 4; o++) { s += a * vn(x * f, y * f, per * f); a *= .5; f *= 2; } return s; };
+  const NX = 14, NY = 5;
+  for (let y = 0; y < H; y++) {
+    const fy = y / H, e = Math.min(fy, 1 - fy), q = Math.min(1, Math.max(0, (e - .05) / .37)), burst = Math.pow(q * q * (3 - 2 * q), 1.25);
+    for (let x = 0; x < W; x++) {
+      const px = x / W * NX, py = fy * NY, qx = fbm(px, py, NX), qy = fbm(px + 5, py + 1.7, NX);
+      const w = fbm(px + 2.6 * qx, py + 2.6 * qy, NX), fig = .5 + .5 * Math.sin(w * 30 + qx * 7);
+      const knot = Math.max(0, Math.min(1, (vn(px * 3, py * 3, NX * 3) - .78) / .1));
+      let k = .35 + .45 * fig + .25 * (w - .5);
+      k = Math.max(0, Math.min(1, k)) * (1 - .75 * knot);
+      const r = 58 + 128 * k, gg = 38 + 98 * k, bl = 22 + 68 * k;
+      const o = (y * W + x) * 4;
+      im.data[o] = 9 + (r - 9) * burst; im.data[o + 1] = 6 + (gg - 6) * burst; im.data[o + 2] = 5 + (bl - 5) * burst; im.data[o + 3] = 255;
+      const bv = 128 + (fig - .5) * 70; bm.data[o] = bm.data[o + 1] = bm.data[o + 2] = bv; bm.data[o + 3] = 255;
+    }
+  }
+  g.putImageData(im, 0, 0); h.putImageData(bm, 0, 0);
+  const map = tex(c), bump = new THREE.CanvasTexture(b);
+  map.wrapS = bump.wrapS = THREE.RepeatWrapping;
+  return {map, bump};
+}
+// piso de estúdio: tacos de madeira escura
+function plankTex() {
+  const W = 1024, [c, g] = cnv(W, W), n = 12, pw = W / n;
+  g.fillStyle = '#120c08'; g.fillRect(0, 0, W, W);
+  for (let i = 0; i < n; i++) {
+    let y = -Math.random() * 600;
+    while (y < W) {
+      const L = 320 + Math.random() * 480, t = Math.random();
+      g.fillStyle = `rgb(${44 + t * 22 | 0},${29 + t * 15 | 0},${20 + t * 10 | 0})`;
+      g.fillRect(i * pw + 1.5, y + 1.5, pw - 3, L - 3);
+      for (let k = 0; k < 9; k++) {
+        const gx = i * pw + 4 + Math.random() * (pw - 8);
+        g.strokeStyle = `rgba(${Math.random() < .5 ? '10,6,3' : '120,82,52'},${.12 + Math.random() * .18})`; g.lineWidth = .7 + Math.random() * 1.4;
+        g.beginPath(); g.moveTo(gx, y + 2); for (let yy = y; yy < y + L; yy += 24) g.lineTo(gx + Math.sin(yy * .02 + k) * 2.5, yy); g.stroke();
+      }
+      y += L;
+    }
+  }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+// parede de estúdio: ripas de madeira e painéis acústicos de tecido, com fita de LED quente no alto
+function wallTex() {
+  const W = 2048, H = 640, [c, g] = cnv(W, H), [e, ge] = cnv(W, H), mx = W / 7, my = H / 4.6, yy = m => H - m * my;
+  g.fillStyle = '#121317'; g.fillRect(0, 0, W, H); ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
+  g.fillStyle = '#0b0b0d'; g.fillRect(0, yy(.12), W, .12 * my);
+  const slats = (x0, x1) => {
+    g.fillStyle = '#070707'; g.fillRect(x0, yy(2.95), x1 - x0, 2.8 * my);
+    for (let x = x0 + 2; x < x1 - 6; x += .045 * mx) {
+      const t = Math.random(); g.fillStyle = `rgb(${150 + t * 40 | 0},${98 + t * 26 | 0},${56 + t * 16 | 0})`;
+      g.fillRect(x, yy(2.9), .03 * mx, 2.7 * my);
+      g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(x, yy(2.9), 2, 2.7 * my);
+    }
+  };
+  const fabric = (x0, x1) => {
+    const cols = 2, rows = 2, pw = (x1 - x0) / cols, ph = 1.3 * my;
+    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+      const x = x0 + i * pw + 8, y = yy(.3 + (j + 1) * 1.35) + 6, w = pw - 16, hh = ph - 12;
+      g.fillStyle = '#05060a'; g.fillRect(x - 3, y - 3, w + 6, hh + 6);
+      g.fillStyle = j ? '#22262f' : '#1b1e26'; g.fillRect(x, y, w, hh);
+      for (let k = 0; k < 500; k++) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${Math.random() * .05})`; g.fillRect(x + Math.random() * w, y + Math.random() * hh, 2, 2); }
+    }
+  };
+  slats(0, 1.4 * mx); fabric(1.4 * mx, 3.5 * mx); slats(3.5 * mx, 4.9 * mx); fabric(4.9 * mx, 7 * mx);
+  const ly = yy(3.25);
+  g.fillStyle = '#ffd39a'; g.fillRect(0, ly, W, 5); ge.fillStyle = '#ffb35a'; ge.fillRect(0, ly, W, 5);
+  const glow = g.createLinearGradient(0, ly - 60, 0, ly + 70);
+  glow.addColorStop(0, 'rgba(255,170,90,0)'); glow.addColorStop(.47, 'rgba(255,170,90,.22)'); glow.addColorStop(1, 'rgba(255,170,90,0)');
+  g.fillStyle = glow; g.fillRect(0, ly - 60, W, 130);
+  const m = tex(c), em = tex(e); m.wrapS = em.wrapS = THREE.RepeatWrapping; m.repeat.set(2, 1); em.repeat.set(2, 1);
+  return {m, em};
+}
+function oldWoodTex() {
   const W = 1024, H = 512, [c, g] = cnv(W, H), [b, h] = cnv(W, H);
   const gr = g.createLinearGradient(0, 0, 0, H);
   [[0, '#070606'], [.15, '#24140b'], [.35, '#8f582c'], [.5, '#be8148'], [.65, '#8f582c'], [.85, '#24140b'], [1, '#070606']].forEach(q => gr.addColorStop(q[0], q[1]));
@@ -306,6 +392,11 @@ const M = {
   front: new THREE.MeshStandardMaterial({map: headTex('front'), roughness: .22, metalness: .14}),
   reso: new THREE.MeshStandardMaterial({map: headTex('reso'), roughness: .7, metalness: .04}),
   clear: new THREE.MeshPhysicalMaterial({color: C(0xe0f2fe), transparent: true, opacity: .44, roughness: .14, metalness: .04, clearcoat: .5, side: THREE.DoubleSide}),
+  // pele transparente dos tons (deixa ver a madeira de dentro) e casco preto da caixa
+  clearHead: new THREE.MeshPhysicalMaterial({color: C(0xf3ead8), transparent: true, opacity: .3, roughness: .3, metalness: 0, clearcoat: .7, side: THREE.DoubleSide, depthWrite: false}),
+  black: new THREE.MeshPhysicalMaterial({color: C(0x0c0d0f), metalness: .35, roughness: .22, clearcoat: 1, clearcoatRoughness: .08}),
+  micBody: new THREE.MeshStandardMaterial({color: C(0x1a1b1e), metalness: .7, roughness: .3}),
+  grille: new THREE.MeshStandardMaterial({color: C(0xb9bec6), metalness: .9, roughness: .45}),
   snareBot: new THREE.MeshStandardMaterial({map: headTex('bot'), roughness: .45, metalness: .35}),
   bronze: new THREE.MeshStandardMaterial({map: CYM.map, bumpMap: CYM.bump, bumpScale: .003, metalness: .9, roughness: .27, side: THREE.DoubleSide}),
   rubber: new THREE.MeshStandardMaterial({color: C(0x101113), roughness: .9}),
@@ -339,9 +430,25 @@ const PM = {
 };
 
 /* ---------- base giratória e piso ---------- */
-const floor = new THREE.Mesh(new THREE.CircleGeometry(20, 64), new THREE.MeshStandardMaterial({color: C(0x0b0e14), roughness: .86, metalness: .08}));
+const PLANK = plankTex(); PLANK.repeat.set(10, 10);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(20, 64), new THREE.MeshStandardMaterial({map: PLANK, color: C(0x9a8f86), roughness: .5, metalness: .05}));
 floor.rotation.x = -Math.PI / 2; floor.position.y = -.002; floor.receiveShadow = true;
 scene.add(floor);
+// estúdio em volta da bateria: quatro paredes com ripas de madeira, painéis acústicos e LED quente
+// (só a face de dentro aparece: com a câmera fora da sala, a parede some e não tapa a bateria)
+{
+  const WT = wallTex(), wm = new THREE.MeshStandardMaterial({map: WT.m, emissiveMap: WT.em, emissive: C(0xffffff), emissiveIntensity: .9, roughness: .82, metalness: .02});
+  const wg = new THREE.PlaneGeometry(14, 4.6);
+  [[0, -7, 0], [7, 0, -Math.PI / 2], [0, 7, Math.PI], [-7, 0, Math.PI / 2]].forEach(([x, z, ry]) => {
+    const w = new THREE.Mesh(wg, wm); w.position.set(x, 2.3, z); w.rotation.y = ry; w.receiveShadow = true; scene.add(w);
+  });
+  // luminárias de LED em pé nos cantos do fundo
+  const lm = new THREE.MeshStandardMaterial({color: C(0x332211), emissive: C(0xffb070), emissiveIntensity: 1.6, roughness: .5});
+  [[-4.6, -5.6], [4.6, -5.6], [-5.8, 4.2], [5.8, 4.2]].forEach(([x, z]) => {
+    const t = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, 1.7, 12), lm); t.position.set(x, 1.05, z); scene.add(t);
+    const bs = new THREE.Mesh(new THREE.CylinderGeometry(.12, .14, .04, 20), new THREE.MeshStandardMaterial({color: C(0x111214), metalness: .6, roughness: .4})); bs.position.set(x, .02, z); scene.add(bs);
+  });
+}
 const turn = new THREE.Group();
 scene.add(turn);
 {
@@ -401,15 +508,15 @@ function drum(d, h, o) {
   o = o || {};
   const r = d / 2, g = new THREE.Group(), body = new THREE.Group();
   g.add(body);
-  mesh(new THREE.CylinderGeometry(r, r, h, Q.r, 1, true), M.wood, body);
+  mesh(new THREE.CylinderGeometry(r, r, h, Q.r, 1, true), o.shell || M.wood, body);
   mesh(new THREE.CylinderGeometry(r - .007, r - .007, h - .004, Q.r, 1, true), M.inner, body, false);
   const top = new THREE.Group(), bot = new THREE.Group();
   top.position.y = h / 2; bot.position.y = -h / 2;
   body.add(top, bot);
   const hg = new THREE.CircleGeometry(r + .001, Q.r);
   const tm = o.top || M.head, bm = o.bot || M.head;
-  const ha = mesh(hg, tm, top, tm !== M.clear); ha.rotation.x = -Math.PI / 2; ha.position.y = .002;
-  const hb = mesh(hg, bm, bot, bm !== M.clear); hb.rotation.x = Math.PI / 2; hb.position.y = -.002;
+  const ha = mesh(hg, tm, top, !tm.transparent); ha.rotation.x = -Math.PI / 2; ha.position.y = .002;
+  const hb = mesh(hg, bm, bot, !bm.transparent); hb.rotation.x = Math.PI / 2; hb.position.y = -.002;
   if (o.port) mesh(new THREE.TorusGeometry(r * .25, .0055, 8, Q.t), M.chrome, ha, false).position.set(.469 * r, -.461 * r, .003);
   if (o.wires) {
     const wg = new THREE.CylinderGeometry(.0008, .0008, r * 1.7, 5);
@@ -502,10 +609,19 @@ function chinaGeo(R, bR, bH) {
   for (let i = 1; i <= 4; i++) { const t = i / 4; p.push(V2(R * .84 + R * .16 * t, -.004 + .024 * t * t)); }
   return new THREE.LatheGeometry(p, Q.l);
 }
+// furos no prato de efeito: máscara de transparência no mapa da peça (u em volta, v do centro à borda)
+function fxMat(R, bR) {
+  const n = Math.max(6, Q.l / 5 | 0), P = 8 + n, t = (.6 * R - 1.02 * bR) / (.84 * R - 1.02 * bR), v = (3 + t * n) / (P - 1);
+  const W = 1024, H = 256, [c, g] = cnv(W, H), hr = .029;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000';
+  const du = hr / (2 * Math.PI * .6 * R), dv = hr / ((.84 * R - 1.02 * bR) / n) / (P - 1);
+  for (let k = 0; k < 8; k++) { g.beginPath(); g.ellipse((k + .5) / 8 * W, (1 - v) * H, du * W, dv * H, 0, 0, Math.PI * 2); g.fill(); }
+  const m = M.bronze.clone(); m.alphaMap = new THREE.CanvasTexture(c); m.alphaTest = .5; return m;
+}
 function china(R, bR, bH) {
   const g = new THREE.Group(), w = new THREE.Group(), f = new THREE.Group();
   g.add(w); w.add(f); f.rotation.x = Math.PI;
-  mesh(chinaGeo(R, bR, bH), M.bronze, f);
+  mesh(chinaGeo(R, bR, bH), fxMat(R, bR), f);
   cyl(.018, .012, M.felt, w, V(0, -bH + .012, 0));
   cyl(.007, .014, M.dark, w, V(0, -bH + .025, 0), false);
   box(.044, .012, .006, M.dark, w, V(0, -bH + .029, 0), false);
@@ -807,7 +923,7 @@ function shoeGeo() {
     if (y > -.04 && y < -.005 && z > .01 && z < .13 && Math.abs(x) < .02) { const k = (Math.sin(z * 260) > .3 ? .55 : .35); CO[i] = CO[i + 1] = CO[i + 2] = k; }
   });
 }
-let RIG = null;
+let RIG = null, DECOR = null;
 function drummer(st) {
   const g = new THREE.Group(), T = [];
   const P0 = solvePose(st), Mx = P0.Mx, tp = P0.tp;
@@ -1027,7 +1143,7 @@ function build() {
   rod(V(KX, .59, .04), J, .0125, M.chrome, hold);
   ball(J, .024, M.plastic, hold);
   [[.254, .203, .13, .78, -.07, .1, 'tom1', 'Tom 10"', [.25, .45, .2]], [.305, .229, -.27, .79, -.05, -.1, 'tom2', 'Tom 12"', [-.25, .45, .2]]].forEach(([d, h, x, y, z, rz, snd, name, ex]) => {
-    const t = drum(d, h, {lugs: 6, die: true, top: M.head, bot: M.reso});
+    const t = drum(d, h, {lugs: 6, die: true, top: M.clearHead, bot: M.reso});
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.38, 0, rz); w.add(t);
     const loc = J.clone().sub(w.position).applyQuaternion(w.quaternion.clone().invert());
     const dl = V(loc.x, 0, loc.z).normalize(), bl = V(dl.x * (d / 2 + .02), -h * .12, dl.z * (d / 2 + .02));
@@ -1063,7 +1179,7 @@ function build() {
   add('cowbell', 'Cowbell', 'cowbell', cbG, [-.15, .3, -.2], 'cowbell', 'bell', {c: bellG});
 
   // Caixa 14" x 5,5" com esteira por baixo
-  const sn = drum(.356, .14, {lugs: 10, bot: M.snareBot, wires: true});
+  const sn = drum(.356, .14, {lugs: 10, bot: M.snareBot, wires: true, shell: M.black});
   box(.03, .07, .022, M.chrome, sn.userData.body, V(-.07, 0, -.192), false);
   box(.028, .05, .02, M.chrome, sn.userData.body, V(.07, 0, .19), false);
   const snG = new THREE.Group(); snG.position.copy(SN); snG.rotation.set(-.06, 0, .04); snG.add(sn);
@@ -1078,7 +1194,7 @@ function build() {
 
   // Surdos 14" x 14" e 16" x 16" com pés
   [[.356, .356, -.44, .66, -.47, 'surdo1', 'Surdo 14"', [-.35, .15, -.3], [60, 180, 300]], [.406, .406, -.73, .66, -.79, 'surdo2', 'Surdo 16"', [-.5, .15, -.35], [0, 120, 240]]].forEach(([d, h, x, top, z, snd, name, ex, legs]) => {
-    const t = drum(d, h, {lugs: 8, die: true, top: M.head, bot: M.reso}), r = d / 2, y = top - h / 2;
+    const t = drum(d, h, {lugs: 8, die: true, top: M.clearHead, bot: M.reso}), r = d / 2, y = top - h / 2;
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.05, 0, -.04); w.add(t);
     legs.forEach(dg => {
       const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), f = V(sa * (r + .1), -y + .016, ca * (r + .1));
@@ -1124,6 +1240,18 @@ function build() {
     const st = new THREE.Group();
     cymStand(st, base, pos, angs, ch ? bH : 0);
     add(k + '-estante', 'Estante', 'ferragens', st, [ex[0], 0, ex[2]]);
+  });
+
+  // Microfones de estúdio: dois overheads em pedestais girafa, atrás do baterista, por cima dos pratos
+  DECOR = new THREE.Group(); kit.add(DECOR);
+  [[-1.5, -1.4, -.42, -.22], [1.3, -1.42, .42, -.28]].forEach(([bx, bz, mx, mz]) => {
+    tripod(DECOR, bx, bz, .3, .22, [0, 120, 240]);
+    const top = V(bx, 1.62, bz), tip = V(mx, 1.98, mz), back = top.clone().lerp(tip, -.28);
+    rod(V(bx, .28, bz), top, .012, M.chrome, DECOR);
+    rod(back, tip, .008, M.chrome, DECOR);
+    ball(top, .022, M.dark, DECOR); ball(back, .034, M.dark, DECOR);
+    const mic = mesh(new THREE.CylinderGeometry(.02, .017, .15, 16), M.micBody, DECOR); mic.position.copy(tip).add(V(0, -.08, 0));
+    mesh(new THREE.CylinderGeometry(.021, .021, .03, 16), M.grille, DECOR).position.copy(tip).add(V(0, -.165, 0));
   });
 
   // Banco com assento acolchoado
@@ -1174,6 +1302,7 @@ function hits(dt) {
 }
 function applyVis() {
   PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
+  if (DECOR) DECOR.visible = !FOCUS_SET;
   if (RIG) poseRig(restSt());
   poke();
 }
@@ -1685,6 +1814,7 @@ function film(o) {
   FILM = {};
   FOCUS_SET = f.parts ? new Set([...f.parts, 'banco', 'baterista']) : null;
   PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
+  if (DECOR) DECOR.visible = !FOCUS_SET;
   turn.rotation.y = 0;
   PM.top.map = stageTex();
   quiet();
@@ -1712,7 +1842,9 @@ function film(o) {
       renderer.setScissorTest(true);
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
       renderer.setViewport(0, 0, W1, H1); renderer.setScissor(0, 0, W1, H1); renderer.render(scene, camM);
+      const dv = DECOR && DECOR.visible; if (DECOR) DECOR.visible = false;   // na vista de cima os microfones tapariam as peças
       renderer.setViewport(W1, H1 - TY - H2, W2, H2); renderer.setScissor(W1, H1 - TY - H2, W2, H2); renderer.render(scene, camT);
+      if (DECOR) DECOR.visible = dv;
       return renderer.domElement;
     },
     dispose() {
