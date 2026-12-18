@@ -46,5 +46,7 @@ arquivo separado (`lame.min.js`). Site do LAME: https://lame.sourceforge.io
 
 ## Bateria 3D
 - Three.js r149 (three.min.js), © mrdoob e colaboradores, licença MIT.
-- Bateria e baterista modelados no próprio código (`bateria3d.js`), sem malhas de terceiros.
+- Bateria e corpo do baterista modelados no próprio código (`bateria3d.js`).
+- Cabeça e olhos do baterista: malha base, alvos de forma e olhos do MakeHuman (makehumancommunity.org), CC0 1.0
+  (domínio público). Pele, sobrancelhas, lábios e cabelo pintados por nós numa textura própria; cabelo em camadas.
 - Fonte TeX Gyre Adventor (nome na pele do bumbo), GUST e-foundry, licença GUST Font License: https://www.gust.org.pl/projects/e-foundry/tex-gyre
