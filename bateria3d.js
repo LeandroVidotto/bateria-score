@@ -1974,15 +1974,21 @@ function armState(list, s, tau, home, gapHat) {
   // a técnica da próxima nota diz quanto da altura vem do antebraço (Moeller, braço) e quanto do punho e dos dedos
   const Th = Math.min(nx.th, .12 + 4.2 * gap), lfP = nx.fa != null ? Th * nx.fa : Math.max(0, Th - .4) * .65 + .1 * Th, lwP = Th - lfP;
   const lag = Math.min(nx.lag != null ? nx.lag : .05, gap * (nx.lag > .06 ? .2 : .12)), r = Math.min(gap * .42, .2 + .1 * Th), fd = Math.min(gap * .45, .11 + .06 * Th);
+  // a mão só se mexe para tocar: depois do toque a baqueta volta um pouco e fica parada perto da pele; a preparação
+  // (subir e ir até a peça) começa só um pouco antes da próxima nota, mais cedo quanto mais alto for o golpe
+  const prep = Math.min(gap, .16 + .34 * Th + (nx.wh > .2 ? .08 : 0)), x0 = Math.max(0, gap - prep), hr = x0 > 0 ? Math.min(1, .1 / Math.max(.1, Th)) : 0;
+  const up = (xx, rr) => xx < x0 ? hr * ease(xx / Math.min(.07, gap * .3)) : hr + (1 - hr) * ease((xx - x0) / rr);
   // no up stroke do Moeller o antebraço já sai subindo no toque
   const rf = pr.st === 'U' && pr.wh > .2 ? r * .55 : r;
-  const lf = lfP * Math.min(ease(x / rf), ease((gap - lag - x) / fd));
+  const lf = lfP * Math.min(up(x, x0 > 0 ? Math.min(r, prep - fd) : rf), ease((gap - lag - x) / fd));
   // up stroke do Moeller: o antebraço sobe primeiro e a ponta da baqueta fica para trás, depois estala para cima
-  const whK = nx.wh != null ? nx.wh : .22, wh = whK > 0 && Th > .45 && !nx.virt ? whK * (Th - .4) * Math.sin(Math.PI * clamp((x - r * .15) / (r * 1.2), 0, 1)) : 0;
-  const lw = lwP * Math.min(ease((x - lag) / r), ease((gap - x) / fd)) - wh;
-  const mv = smooth((x - gap * .12) / (gap * .55)), dist = cP.P.distanceTo(cN.P), ex = dist > .04 ? Math.min(.45, dist * 1.3) * Math.sin(Math.PI * mv) : 0;
+  const whK = nx.wh != null ? nx.wh : .22, xw = x - x0, wh = whK > 0 && Th > .45 && !nx.virt ? whK * (Th - .4) * Math.sin(Math.PI * clamp((xw - r * .15) / (r * 1.2), 0, 1)) : 0;
+  const lw = lwP * Math.min(x < x0 ? up(x, r) : up(x - lag, Math.max(.05, Math.min(r, prep - fd - lag))), ease((gap - x) / fd)) - wh;
+  // ir de uma peça para outra também só na preparação
+  const m0 = Math.max(gap * .12, gap - prep - .1), mv = smooth((x - m0) / Math.max(.02, (gap - m0) * .78)), dist = cP.P.distanceTo(cN.P), ex = dist > .04 ? Math.min(.45, dist * 1.3) * Math.sin(Math.PI * mv) : 0;
+  // descanso só em pausas longas (mais de uns 2 s sem tocar com esta mão)
   const dP = pr.virt ? 9 : x, dN = nx.virt ? 9 : gap - x;
-  const w = Math.max(1 - smooth((dP - .35) / .5), 1 - smooth((dN - .5) / .6));
+  const w = Math.max(1 - smooth((dP - 1) / .6), 1 - smooth((dN - .9) / .6));
   return {c: lerpC(cP, cN, mv), lf: lf + ex * .35, lw: lw + ex * .65, w};
 }
 function playState(tau, ev) {
