@@ -1175,7 +1175,7 @@ function contacts() {
     // aro (cross-stick): a mão esquerda deita a baqueta sobre a pele, a ponta de trás apoiada perto da borda,
     // e o corpo da baqueta bate no aro do lado oposto (por volta de 1 a 2 horas, na visão do baterista)
     if (p.key === 'caixa') out.cross = [0, 1].map(s => {
-      const m = s ? -1 : 1, dir = lat.clone().multiplyScalar(-m * .55).addScaledVector(toD, -.85).normalize();
+      const m = s ? -1 : 1, dir = lat.clone().multiplyScalar(-m * .96).addScaledVector(toD, .18).normalize();
       const P = C.clone().addScaledVector(dir, R + .08).addScaledVector(n, .021), d0 = dir.clone().addScaledVector(n, .035).normalize();
       const h0 = d0.clone().applyAxisAngle(n, m * .3);
       return {P, d0, h0, roll: .12};
@@ -1213,7 +1213,7 @@ function poseRig(st) {
   if (RIG.hb) RIG.hb.rotation.x = st.ah;
   if (RIG.beater) RIG.beater.rotation.x = -.35 + .62 * clamp((st.ak + .16) / .13, 0, 1);
   const hh = PART.chimbal;
-  if (hh) hh.hiG.position.y = hh.hy + .021 * clamp((-.05 - st.ah) / .14, 0, 1);
+  if (hh) hh.hiG.position.y = hh.hy + .026 * clamp((-.05 - st.ah) / .14, 0, 1);
 }
 let FOCUS_SET = null;
 function build() {
@@ -1267,25 +1267,41 @@ function build() {
   add('pedal', 'Pedal do bumbo', 'ferragens', pd, [0, 0, -.25]);
   kickP.beater = bt;
 
-  // Tons 10" x 8" e 12" x 9", inclinados para o baterista, presos no suporte duplo
-  const J = V(KX, .67, .005), hold = new THREE.Group();
-  box(.064, .012, .1, M.chrome, hold, V(KX, .58, .035));
-  rod(V(KX, .584, .035), J, .0165, M.chrome, hold);
-  cyl(.022, .012, M.chrome, hold, V(KX, .612, .025));
-  box(.07, .052, .052, M.chrome, hold, J);
-  wing(hold, J.clone().add(V(0, 0, .027)), V(0, 0, 1));
+  // Tons 10" x 8" e 12" x 9", inclinados para o baterista, presos no suporte duplo:
+  // base curva parafusada no casco do bumbo, bloco receptor com parafuso em T, trava de memória, tubo, cabeça com dois
+  // receptores, braços em L com articulação de esfera e suporte de suspensão no casco de cada tom
+  const J = V(KX, .69, .005), hold = new THREE.Group(), KT = KY + KR;
+  {
+    const arc = mesh(new THREE.CylinderGeometry(KR + .005, KR + .005, .13, 20, 1, true, Math.PI - .2, .4), M.chrome, hold);
+    arc.rotation.x = Math.PI / 2; arc.position.set(KX, KY, .01); arc.material = M.chrome;
+    [-1, 1].forEach(k => [-.045, .045].forEach(z => cyl(.006, .006, M.chrome, hold, V(KX + k * .032, KT + .006, .01 + z))));
+    box(.05, .032, .075, M.chrome, hold, V(KX, KT + .02, .01));
+    cyl(.024, .05, M.chrome, hold, V(KX, KT + .045, .01));
+    wing(hold, V(KX + .024, KT + .045, .01), V(1, 0, 0));
+    cyl(.02, .012, M.chrome, hold, V(KX, KT + .078, .01)); box(.012, .01, .02, M.chrome, hold, V(KX + .02, KT + .078, .01));
+    rod(V(KX, KT + .03, .01), J, .0115, M.chrome, hold);
+    box(.07, .05, .048, M.chrome, hold, J); cyl(.028, .02, M.chrome, hold, J.clone().add(V(0, .03, 0)));
+  }
   [[.254, .203, .13, .78, -.07, .1, 'tom1', 'Tom 10"', [.25, .45, .2]], [.305, .229, -.27, .79, -.05, -.1, 'tom2', 'Tom 12"', [-.25, .45, .2]]].forEach(([d, h, x, y, z, rz, snd, name, ex]) => {
     const t = drum(d, h, {lugs: 6, die: true, top: M.head, bot: M.reso});
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.38, 0, rz); w.add(t); badge(t, inLocal(w, V(0, 0, 1)));
     const loc = J.clone().sub(w.position).applyQuaternion(w.quaternion.clone().invert());
-    const dl = V(loc.x, 0, loc.z).normalize(), bl = V(dl.x * (d / 2 + .02), -h * .12, dl.z * (d / 2 + .02));
-    box(.034, .05, .03, M.chrome, w, bl).rotation.y = -Math.atan2(dl.z, dl.x);
-    const bw = bl.clone().applyQuaternion(w.quaternion).add(w.position), ad = bw.clone().sub(J).normalize();
-    rod(J, bw, .0095, M.chrome, hold);
-    [[.055, .021, .05], [bw.distanceTo(J) - .03, .017, .036]].forEach(([k, rr, ll]) => {
-      const hc = mesh(new THREE.CylinderGeometry(rr, rr, ll, Q.s * 2), M.chrome, hold); hc.position.copy(J).addScaledVector(ad, k); hc.quaternion.setFromUnitVectors(UP, ad);
-      wing(hold, hc.position.clone().add(V(0, rr, 0)), UP);
-    });
+    const dl = V(loc.x, 0, loc.z).normalize(), bl = V(dl.x * (d / 2 + .022), -h * .1, dl.z * (d / 2 + .022)), ry = -Math.atan2(dl.z, dl.x);
+    // suporte de suspensão: placa no casco, bloco com o furo do braço, trava de memória e parafuso em T
+    box(.012, .075, .045, M.chrome, w, V(dl.x * (d / 2 + .005), -h * .1, dl.z * (d / 2 + .005))).rotation.y = ry;
+    box(.034, .046, .036, M.chrome, w, bl).rotation.y = ry;
+    wing(w, bl.clone().add(V(0, .023, 0)), UP);
+    const bw = bl.clone().applyQuaternion(w.quaternion).add(w.position);
+    // braço em L: sai da cabeça para o lado, cotovelo com esfera e desce até o suporte do tom
+    const side = Math.sign(bw.x - J.x) || 1, out = V(side, 0, 0).lerp(bw.clone().sub(J).setY(0).normalize(), .35).normalize();
+    const R0 = J.clone().addScaledVector(out, .04), K = J.clone().addScaledVector(out, Math.min(.12, Math.hypot(bw.x - J.x, bw.z - J.z) * .55)).add(V(0, .045, 0));
+    const ad = R0.clone().sub(J).normalize();
+    const rc = mesh(new THREE.CylinderGeometry(.017, .017, .05, Q.s * 2), M.chrome, hold); rc.position.copy(R0); rc.quaternion.setFromUnitVectors(UP, ad);
+    wing(hold, R0.clone().add(V(0, .017, 0)), UP);
+    rod(R0, K, .0095, M.chrome, hold);
+    ball(K, .019, M.chrome, hold); wing(hold, K.clone().add(V(0, 0, .019)), V(0, 0, 1));
+    rod(K, bw, .0095, M.chrome, hold);
+    const mc = mesh(new THREE.CylinderGeometry(.0135, .0135, .014, Q.s * 2), M.chrome, hold); mc.position.copy(bw.clone().lerp(K, .18)); mc.quaternion.setFromUnitVectors(UP, K.clone().sub(bw).normalize());
     add(snd, name, 'tons', w, ex, snd, 'drum', {drum: t});
   });
   add('suporte', 'Suporte dos tons', 'ferragens', hold, [0, .25, .3]);
@@ -1294,11 +1310,18 @@ function build() {
   const SPL = V(-.065, 1.1, .1), spl = cymbal(.127, .04, .016, true);
   spl.position.copy(SPL); spl.rotation.set(-.32, 0, 0);
   add('splash', 'Splash 10"', 'pratos', spl, [0, .45, .3], 'splash', 'cym', {c: spl.userData.c, R: .127});
-  const sa = new THREE.Group(), se = V(SPL.x, SPL.y - .05, SPL.z);
-  cyl(.019, .03, M.chrome, sa, V(KX, .64, .016)); wing(sa, V(KX, .64, .036), V(0, 0, 1));
-  rod(V(KX, .64, .016), se, .0085, M.chrome, sa);
-  ball(se, .016, M.chrome, sa); wing(sa, se.clone().add(V(.016, 0, 0)), V(1, 0, 0));
-  rod(se, V(SPL.x, SPL.y + .025, SPL.z), .0042, M.chrome, sa);
+  // multi-clamp no tubo do suporte dos tons, haste com trava, inclinador dentado e haste fina com feltros
+  const sa = new THREE.Group(), se = V(SPL.x, SPL.y - .06, SPL.z), CY = .655, c1 = V(KX, CY, .01), c2 = V(KX, CY, .052);
+  cyl(.021, .05, M.chrome, sa, c1); cyl(.019, .05, M.chrome, sa, c2);
+  box(.03, .04, .045, M.chrome, sa, c1.clone().lerp(c2, .5));
+  wing(sa, c1.clone().add(V(.021, 0, 0)), V(1, 0, 0)); wing(sa, c2.clone().add(V(.019, 0, 0)), V(1, 0, 0));
+  const b0 = c2.clone().add(V(0, .025, 0));
+  rod(b0, se, .0095, M.chrome, sa);
+  cyl(.016, .012, M.chrome, sa, b0.clone().add(V(0, .012, 0)));
+  const tl = mesh(new THREE.CylinderGeometry(.021, .021, .03, Q.s * 3), M.chrome, sa); tl.position.copy(se); tl.rotation.z = Math.PI / 2;
+  box(.02, .03, .03, M.chrome, sa, se.clone().add(V(0, .018, 0)));
+  wing(sa, se.clone().add(V(.015, 0, 0)), V(1, 0, 0));
+  rod(se.clone().add(V(0, .03, 0)), V(SPL.x, SPL.y + .025, SPL.z), .0042, M.chrome, sa);
   add('splash-estante', 'Braço do splash', 'ferragens', sa, [0, .25, .3]);
 
   // Cowbell preso no aro do bumbo, do lado do baterista
@@ -1333,11 +1356,21 @@ function build() {
   [[.356, .356, -.44, .66, -.47, 'surdo1', 'Surdo 14"', [-.35, .15, -.3], [60, 180, 300]], [.406, .406, -.73, .66, -.79, 'surdo2', 'Surdo 16"', [-.5, .15, -.35], [0, 120, 240]]].forEach(([d, h, x, top, z, snd, name, ex, legs]) => {
     const t = drum(d, h, {lugs: 8, die: true, top: M.head, bot: M.reso}), r = d / 2, y = top - h / 2;
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.05, 0, -.04); w.add(t); badge(t, inLocal(w, V(0, 0, 1)), h * .1);
+    // pés: suporte com placa no casco, bloco com furo e parafuso em T; perna de 10,5 mm quase vertical, um pouco
+    // acima do suporte, trava de memória embaixo dele, dobra para fora perto do chão e pé de borracha
     legs.forEach(dg => {
-      const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), f = V(sa * (r + .1), -y + .016, ca * (r + .1));
-      box(.03, .05, .032, M.chrome, w, V(sa * (r + .014), h * .22, ca * (r + .014))).rotation.y = a; wing(w, V(sa * (r + .03), h * .22 + .012, ca * (r + .03)), V(sa, 0, ca));
-      rod(V(sa * (r + .03), h * .22, ca * (r + .03)), f, .0098, M.chrome, w);
-      mesh(new THREE.CylinderGeometry(.012, .016, .025, Q.s * 2), M.rubber, w).position.copy(f);
+      const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), out = V(sa, 0, ca), yb = h * .2, fy = -y + .008;
+      box(.026, .075, .008, M.chrome, w, V(sa * (r + .004), yb, ca * (r + .004))).rotation.y = a;
+      const blk = V(sa * (r + .027), yb, ca * (r + .027));
+      box(.032, .044, .03, M.chrome, w, blk).rotation.y = a;
+      cyl(.0145, .05, M.chrome, w, blk.clone().addScaledVector(out, .012));
+      wing(w, blk.clone().addScaledVector(out, .027), out);
+      const lx = r + .039, top = V(sa * lx, yb + .07, ca * lx), kn = V(sa * (lx + .028), fy + .11, ca * (lx + .028)), ft = V(sa * (lx + .06), fy + .022, ca * (lx + .06));
+      rod(top, kn, .0053, M.chrome, w); ball(kn, .0053, M.chrome, w, false); rod(kn, ft, .0053, M.chrome, w);
+      ball(top, .0053, M.chrome, w, false);
+      const ml = blk.clone().addScaledVector(out, .012).add(V(0, -.038, 0));
+      cyl(.012, .012, M.chrome, w, ml); box(.008, .008, .02, M.chrome, w, ml.clone().addScaledVector(out, .012)).rotation.y = a;
+      lathe([[.0005, 0], [.017, 0], [.0175, .004], [.013, .012], [.0085, .03], [.0075, .034], [.0005, .034]], M.rubber, w).position.set(ft.x, fy - .008, ft.z);
     });
     add(snd, name, 'surdos', w, ex, snd, 'drum', {drum: t});
   });
@@ -1345,10 +1378,10 @@ function build() {
   // Chimbal 14" com estante, embreagem e pedal
   const hh = new THREE.Group(); hh.position.copy(HAT); hh.rotation.set(-.03, 0, 0);
   const lo = cymbal(.178, .05, .018); lo.rotation.x = Math.PI; lo.position.y = -.012; hh.add(lo);
-  const hi = cymbal(.178, .05, .018); hi.position.y = .012; hh.add(hi);
+  const hi = cymbal(.178, .05, .018); hi.position.y = -.0045; hh.add(hi);
   cyl(.016, .012, M.felt, hi.userData.c, V(0, .026, 0));
   cyl(.012, .022, M.dark, hi.userData.c, V(0, .043, 0), false);
-  add('chimbal', 'Chimbal 14"', 'pratos', hh, [.35, .35, 0], 'hat', 'hat', {c: hi.userData.c, hiG: hi, hy: .012, R: .178});
+  add('chimbal', 'Chimbal 14"', 'pratos', hh, [.35, .35, 0], 'hat', 'hat', {c: hi.userData.c, hiG: hi, hy: -.0045, R: .178});
   const hs = new THREE.Group();
   tripod(hs, HAT.x, HAT.z, .3, .22, [0, 120, 240]);
   rod(V(HAT.x, .28, HAT.z), V(HAT.x, .62, HAT.z), .0135, M.chrome, hs);
@@ -1593,7 +1626,7 @@ function tecNow() {
 }
 // fa: parte da altura feita pelo antebraço · wh: chicote · lag: o antebraço desce antes do punho · cap: altura máxima · flat: mesma altura
 const PERFIL = {
-  moeller: {fa: .55, wh: .34, lag: .09, cap: 1.1},
+  moeller: {fa: .34, wh: .46, lag: .09, cap: 1.15},
   downup: {fa: .16, wh: 0, lag: .03, cap: 1.05},
   free: {fa: .3, wh: .06, lag: .05, cap: 1, flat: 1},
   dedos: {fa: .02, wh: 0, lag: .015, cap: .38},
@@ -1802,7 +1835,7 @@ function armState(list, s, tau, home, gapHat) {
 function playState(tau, ev) {
   const oa = hatOpen(ev.hat, tau), k = kickState(ev.kick, tau), h = homes(), st = restSt(h);
   st.arm = [0, 1].map(s => {
-    const a = armState(ev.hands[s], s, tau, h[s], .021 * oa), r = st.arm[s], w = smooth(a.w);
+    const a = armState(ev.hands[s], s, tau, h[s], .026 * oa), r = st.arm[s], w = smooth(a.w);
     return w >= 1 ? a : {c: lerpC(r.c, a.c, w), lf: r.lf + (a.lf - r.lf) * w, lw: r.lw + (a.lw - r.lw) * w};
   });
   st.ak = -.16 + .13 * k.pf; st.gr = (1 - k.hd) * (.42 + .2 * k.lift); st.kup = (1 - k.hd) * .022 * k.lift; st.khd = k.hd; st.kbo = k.bo; st.ksw = k.sw || 0;
