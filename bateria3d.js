@@ -1367,11 +1367,11 @@ function build() {
     const t = drum(d, h, {lugs: 8, die: true, top: M.head, bot: M.reso}), r = d / 2, y = top - h / 2;
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.05, 0, -.04); w.add(t); badge(t, inLocal(w, V(0, 0, 1)), h * .1);
     // pés: suporte fundido com placa curva no casco e bloco onde a perna passa inclinada, parafuso em T e trava de memória;
-    // perna reta de 12,7 mm, aberta uns 12° para fora, sobrando acima do suporte, e pé de borracha largo
+    // perna reta de 12,7 mm paralela ao casco, como no surdo real, sobrando acima do suporte, e pé de borracha largo
     legs.forEach(dg => {
       const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), out = V(sa, 0, ca), yb = h * .18, fy = -y + .006;
       const pl = mesh(new THREE.CylinderGeometry(r + .006, r + .006, .085, 10, 1, true, a - .13, .26), M.chrome, w); pl.position.y = yb;
-      const B = V(sa * (r + .034), yb, ca * (r + .034)), F = V(sa * (r + .15), fy + .03, ca * (r + .15)), ld = B.clone().sub(F).normalize();
+      const B = V(sa * (r + .034), yb, ca * (r + .034)), F = V(sa * (r + .034), fy + .03, ca * (r + .034)), ld = V(0, 1, 0);
       const bk = box(.03, .062, .026, M.chrome, w, V(sa * (r + .018), yb, ca * (r + .018))); bk.rotation.y = a;
       const hub = mesh(new THREE.CylinderGeometry(.017, .017, .055, Q.s * 2), M.chrome, w); hub.position.copy(B); hub.quaternion.setFromUnitVectors(UP, ld);
       wing(w, B.clone().addScaledVector(out, .017), out);
@@ -1380,7 +1380,7 @@ function build() {
       const ml = mesh(new THREE.CylinderGeometry(.0125, .0125, .014, Q.s * 2), M.chrome, w); ml.position.copy(B).addScaledVector(ld, -.042); ml.quaternion.copy(hub.quaternion);
       box(.009, .009, .022, M.chrome, w, ml.position.clone().addScaledVector(out, .014)).rotation.y = a;
       const fo = lathe([[.0005, 0], [.021, 0], [.022, .005], [.016, .016], [.0105, .036], [.009, .042], [.0005, .042]], M.rubber, w);
-      fo.position.set(F.x, fy - .006, F.z); fo.quaternion.setFromUnitVectors(UP, V(ld.x * .35, 1, ld.z * .35).normalize());
+      fo.position.set(F.x, fy - .006, F.z); 
     });
     add(snd, name, 'surdos', w, ex, snd, 'drum', {drum: t});
   });
