@@ -216,6 +216,10 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 .single.multi .big, .single.multi .rest1 { display: none; }
 .single.multi { margin-top: 6px; }
 .single.multi .pick { grid-column: 1 / -1; }
+.percbar { display: flex; gap: 5px; margin-bottom: 6px; }
+.percbar button { flex: 1; height: 38px; border: 1.5px dashed #c49a5a; border-radius: 9px; background: #fbf4e8; color: #6b4a16; font-weight: 700; font-size: 13.5px; cursor: pointer; }
+.percbar button.go { border-style: solid; background: #c98a2c; border-color: #c98a2c; color: #fff; }
+.percbar button.off { border: 0; background: var(--chip); color: var(--muted); flex: 0 0 auto; padding: 0 12px; }
 .staffseg { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .staffseg button { height: 34px; border: 0; border-radius: 8px; background: var(--chip); font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
 .staffseg button.on { background: var(--fg); color: var(--bg); }
@@ -445,6 +449,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       </div>
 
       <div class="tabpanel" id="p-notes" role="tabpanel">
+        <div class="percbar" id="percBar" hidden><button id="percMain"></button><button class="off" id="percOff" hidden>Tirar a linha</button></div>
         <div class="staffseg" id="staffSeg" hidden><button id="segUp"></button><button id="segKit">Bateria (5 linhas)</button></div>
         <div class="values" id="rowValues"></div>
         <div class="pads" id="pads"></div>
@@ -2750,8 +2755,10 @@ function togglePercLine(i) {
     if (!on) s.measures[i].alt = [];   // a linha some: as notas dela também
     if (!s.measures.some(m => m.perc)) { s.staff = { type: 'kit', inst: 'snare' }; s.measures.forEach(m => { m.alt = []; }); }
   });
-  S.chord = false; S.selection = null; clampCursor(); render();
-  flash(on ? `Linha de percussão no compasso ${i + 1}: toque nela para escrever (vários instrumentos)` : `Linha de percussão tirada do compasso ${i + 1}`);
+  S.chord = false; S.selection = null; clampCursor();
+  if (on) { switchStaff('upper'); S.cursor = { m: i, i: 0 }; S.tab = 'notes'; S.collapsed = false; }
+  render();
+  flash(on ? `Compasso ${i + 1}: escreva na linha de percussão com os pads (vários instrumentos)` : `Linha de percussão tirada do compasso ${i + 1}`);
 }
 function toggleMeasureFlag(i, key) {
   if (key === 'simile' && i === 0) { msg('O primeiro compasso não tem anterior para repetir'); return; }
@@ -2924,11 +2931,27 @@ function renderStatus() {
 function renderPalette() {
   renderStatus();
   const single = singleActive(), both = isBoth(S.score), multi = single && S.score.staff.inst === 'multi';
-  $('#pads').hidden = single && !multi; $('#singlePads').hidden = !single; $('#chordBtn').hidden = single && !multi;
+  $('#pads').hidden = single && !multi; $('#singlePads').hidden = !single || percOnly(S.score); $('#chordBtn').hidden = single && !multi;
   $('#singlePads').classList.toggle('multi', multi);
-  $('#staffSeg').hidden = !both; $('#pal').classList.toggle('both', both); $('#staffSeg').classList.toggle('below', lineBelow(S.score));
+  $('#staffSeg').hidden = !both; $('#pal').classList.toggle('both', both);
+  // linha de percussão: um botão só, sempre à mão na aba Notas
+  {
+    const st = S.score.staff || { type: 'kit' }, canPerc = st.type === 'kit' || percOnly(S.score), mi = curMeasure(), mm = S.score.measures[mi];
+    const up = percOnly(S.score) && st.active === 'upper', main = $('#percMain'), off = $('#percOff');
+    $('#percBar').hidden = !canPerc;
+    off.hidden = !(mm && mm.perc);
+    main.classList.toggle('go', !!(mm && mm.perc) && !up);
+    main.textContent = up ? '← Voltar para a bateria' : mm && mm.perc ? `✎ Escrever na linha de percussão (comp. ${mi + 1})` : `+ Linha de percussão no compasso ${mi + 1}`;
+    main.onclick = () => {
+      if (up) { switchStaff('kit'); S.cursor = { m: mi, i: 0 }; clampCursor(); render(); return; }
+      if (mm && mm.perc) { switchStaff('upper'); S.cursor = { m: mi, i: 0 }; render(); return; }
+      togglePercLine(mi);
+    };
+    off.onclick = () => { if (st.active === 'upper') switchStaff('kit'); togglePercLine(mi); };
+  } $('#staffSeg').classList.toggle('below', lineBelow(S.score));
   if (both) {
     $('#segUp').textContent = (S.score.staff.inst === 'agogo' ? 'Agogô' : S.score.staff.inst === 'multi' ? 'Percussão' : staffInstName(S.score.staff.inst)) + ' (1 linha)';
+    $('#staffSeg').hidden = percOnly(S.score);   // com a linha só em alguns compassos, o botão de cima já troca
     $('#segUp').classList.toggle('on', S.score.staff.active === 'upper'); $('#segKit').classList.toggle('on', S.score.staff.active !== 'upper');
   }
   if (single) {
@@ -3893,7 +3916,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v62';
+const APP_VERSION = 'bateria-score-v63';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
