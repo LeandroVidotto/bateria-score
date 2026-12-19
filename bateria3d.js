@@ -1371,16 +1371,18 @@ function build() {
     legs.forEach(dg => {
       const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), out = V(sa, 0, ca), yb = h * .18, fy = -y + .006;
       const pl = mesh(new THREE.CylinderGeometry(r + .006, r + .006, .085, 10, 1, true, a - .13, .26), M.chrome, w); pl.position.y = yb;
-      const B = V(sa * (r + .034), yb, ca * (r + .034)), F = V(sa * (r + .034), fy + .03, ca * (r + .034)), ld = V(0, 1, 0);
+      const B = V(sa * (r + .034), yb, ca * (r + .034)), K = V(sa * (r + .034), fy + .12, ca * (r + .034)), F = V(sa * (r + .1), fy + .022, ca * (r + .1)), ld = V(0, 1, 0);
       const bk = box(.03, .062, .026, M.chrome, w, V(sa * (r + .018), yb, ca * (r + .018))); bk.rotation.y = a;
       const hub = mesh(new THREE.CylinderGeometry(.017, .017, .055, Q.s * 2), M.chrome, w); hub.position.copy(B); hub.quaternion.setFromUnitVectors(UP, ld);
       wing(w, B.clone().addScaledVector(out, .017), out);
       const T = B.clone().addScaledVector(ld, .085);
-      rod(F, T, .0064, M.chrome, w); ball(T, .0064, M.chrome, w, false);
+      // a perna desce paralela ao casco e, perto do chão, dobra em chanfro para fora até o pé de borracha
+      rod(K, T, .0064, M.chrome, w); ball(T, .0064, M.chrome, w, false); ball(K, .0064, M.chrome, w, false); rod(K, F, .0064, M.chrome, w);
       const ml = mesh(new THREE.CylinderGeometry(.0125, .0125, .014, Q.s * 2), M.chrome, w); ml.position.copy(B).addScaledVector(ld, -.042); ml.quaternion.copy(hub.quaternion);
       box(.009, .009, .022, M.chrome, w, ml.position.clone().addScaledVector(out, .014)).rotation.y = a;
-      const fo = lathe([[.0005, 0], [.021, 0], [.022, .005], [.016, .016], [.0105, .036], [.009, .042], [.0005, .042]], M.rubber, w);
-      fo.position.set(F.x, fy - .006, F.z); 
+      // pé de borracha na ponta do chanfro, deitado na mesma direção dele
+      const fd = F.clone().sub(K).normalize(), fo = lathe([[.0005, 0], [.0105, 0], [.0115, .008], [.0115, .036], [.0095, .042], [.0005, .042]], M.rubber, w);
+      fo.quaternion.setFromUnitVectors(UP, fd.clone().negate()); fo.position.copy(F).addScaledVector(fd, .03);
     });
     add(snd, name, 'surdos', w, ex, snd, 'drum', {drum: t});
   });
