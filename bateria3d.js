@@ -973,10 +973,13 @@ const PED = {k: {o: V(KX, .028, -.562)}, h: {o: hatHeel(.325, .026)}};
 const boardDir = a => V(0, -Math.sin(a), Math.cos(a)), boardUp = a => V(0, Math.cos(a), Math.sin(a));
 const hatDir = a => boardDir(a).applyAxisAngle(Y_, HY), hatUp = a => boardUp(a).applyAxisAngle(Y_, HY);
 // pedal do cowbell à esquerda do pedal do chimbal, um pouco virado para fora, com o cowbell em pé na frente
-const CBY = .42, CBO = V(.7, .026, -.68);
+// pedais do pé esquerdo lado a lado, com os calcanhares na mesma linha e virados como a perna esquerda (mesmo ângulo
+// do pedal do chimbal): pedal auxiliar do duplo à direita do chimbal e cowbell à esquerda
+const LSIDE = V(Math.cos(HY), 0, -Math.sin(HY)), PGAP = .125;
+const CBY = HY, CBO = PED.h.o.clone().addScaledVector(LSIDE, PGAP);
 const cbDir = a => boardDir(a).applyAxisAngle(Y_, CBY), cbUp = a => boardUp(a).applyAxisAngle(Y_, CBY);
 // pedal duplo: o pedal escravo fica entre o bumbo e o chimbal e gira o batedor esquerdo pelo eixo cardã
-const SLY = .12, SLO = V(.19, .026, -.6);
+const SLY = HY, SLO = PED.h.o.clone().addScaledVector(LSIDE, -PGAP);
 function pedFootPose(o, yaw, a, gam) {
   const d = x => boardDir(x).applyAxisAngle(Y_, yaw), u = x => boardUp(x).applyAxisAngle(Y_, yaw), s = d(a + gam), n = u(a + gam);
   const B = o.clone().addScaledVector(d(a), .165).addScaledVector(u(a), .009);
@@ -1435,7 +1438,7 @@ function build() {
     const L0 = at(.33, -.02), L1 = at(.41, -.02), L2 = at(.41, .12);
     rod(L0, L1, .007, M.dark, cp); rod(L1, L2, .007, M.dark, cp); box(.03, .03, .03, M.dark, cp, L1);
     wing(cp, L2.clone().add(V(0, -.03, 0)), V(Math.cos(CBY), 0, -Math.sin(CBY)));
-    const HL = V(HAT.x + Math.sin(rad(120)) * .1, .2, HAT.z + Math.cos(rad(120)) * .1);
+    const HL = V(HAT.x + Math.sin(rad(95)) * .1, .2, HAT.z + Math.cos(rad(95)) * .1);
     cyl(.016, .03, M.chrome, cp, HL); rod(HL, L2.clone().add(V(0, .03, 0)), .0055, M.chrome, cp);
     const bellG = new THREE.Group(); bellG.position.copy(at(.38, .2)); bellG.rotation.y = CBY; cp.add(bellG);
     const sg = new THREE.Group(); sg.scale.set(1.25, 1, .78); bellG.add(sg);
@@ -1493,7 +1496,7 @@ function build() {
   cyl(.012, .022, M.dark, hi.userData.c, V(0, .043, 0), false);
   add('chimbal', 'Chimbal 14"', 'pratos', hh, [.35, .35, 0], 'hat', 'hat', {c: hi.userData.c, hiG: hi, hy: -.0045, R: .178});
   const hs = new THREE.Group();
-  tripod(hs, HAT.x, HAT.z, .3, .22, [0, 120, 240]);
+  tripod(hs, HAT.x, HAT.z, .3, .22, [0, 95, 300]);
   rod(V(HAT.x, .28, HAT.z), V(HAT.x, .62, HAT.z), .0135, M.chrome, hs);
   cyl(.02, .036, M.chrome, hs, V(HAT.x, .62, HAT.z)); cyl(.021, .011, M.chrome, hs, V(HAT.x, .592, HAT.z));
   wing(hs, V(HAT.x, .62, HAT.z), V(TX - HAT.x, 0, TZ - HAT.z).normalize());
