@@ -1621,7 +1621,7 @@ function toast(t) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 900);
 }
 const SNDI = {bumbo: 'bass', caixa: 'snare', tom1: 'tom1', tom2: 'tom2', surdo1: 'floorTom', surdo2: 'floorTom2', chimbal: 'hiHat', conducao: 'ride',
-  ataque1: 'crash', ataque2: 'crash', ataque3: 'crash', splash: 'splash', china: 'china', cowbell: 'cowbell', tamborim: 'tamborim', remoto: 'hiHatRemote', 'cowbell-pe': 'cowbellFoot'};
+  ataque1: 'crash', ataque2: 'crash2', ataque3: 'crash3', splash: 'splash', china: 'china', cowbell: 'cowbell', tamborim: 'tamborim', remoto: 'hiHatRemote', 'cowbell-pe': 'cowbellFoot'};
 function strike(p) {
   p.hit = 1; p.age = 0;
   if (cfg.preview && SNDI[p.key]) { try { cfg.preview(SNDI[p.key]); } catch (e) {} }
@@ -1726,10 +1726,10 @@ function focusCam(hands) {
 /* ---------- partitura -> membros: o baterista acompanha o tocador do app ---------- */
 const LIVE = {bl: 0, last: null, tl: null, ev: null, lastTau: null, on: null};
 const ease = q => q <= 0 ? 0 : q >= 1 ? 1 : q * (2 - q), smooth = q => q <= 0 ? 0 : q >= 1 ? 1 : q * q * (3 - 2 * q);
-const PIECE = {hiHat: 'chimbal', hiHatOpen: 'chimbal', hiHatHalf: 'chimbal', ride: 'conducao', rideBell: 'cupula', crash: 'ataque1', splash: 'splash', china: 'china',
+const PIECE = {hiHat: 'chimbal', hiHatOpen: 'chimbal', hiHatHalf: 'chimbal', ride: 'conducao', rideBell: 'cupula', crash: 'ataque1', crash2: 'ataque2', crash3: 'ataque3', splash: 'splash', china: 'china',
   cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', hiHatRemote: 'remoto', tamborim: 'tamborim', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
   floorTom: 'surdo1', floorTom2: 'surdo2'};
-const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'splash' || k === 'china' || k === 'cowbell' || k === 'remoto';
+const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'ataque2' || k === 'ataque3' || k === 'splash' || k === 'china' || k === 'cowbell' || k === 'remoto';
 const partOf = key => key === 'cupula' ? 'conducao' : key === 'cross' ? 'caixa' : key;
 const shown = key => { const k = partOf(key); return !!(PART[k] && PART[k].obj.visible && CT[key]); };
 /* ---------- motor de técnica ----------
@@ -1830,7 +1830,7 @@ function compileTl(tl, loops) {
       const key = Math.round(it.t * 1000);
       let g = groups.get(key); if (!g) groups.set(key, g = {t: it.t, h: [], f: []});
       const vel = n.ghost ? .2 : (acc ? 1.12 : .75) * dyn;
-      if (n.inst === 'bass' || n.inst === 'hiHatPedal' || n.inst === 'cowbellFoot') g.f.push({inst: n.inst, vel, dyn, acc: acc && !n.ghost, ghost: !!n.ghost});
+      if (n.inst === 'bass' || n.inst === 'bass2' || n.inst === 'hiHatPedal' || n.inst === 'cowbellFoot') g.f.push({inst: n.inst, vel, dyn, acc: acc && !n.ghost, ghost: !!n.ghost});
       else if (PIECE[n.inst]) g.h.push({inst: n.inst, key: PIECE[n.inst], vel, ghost: !!n.ghost, acc, dyn, stk: e.sticking, orn: e.ornament, d: it.d || beat});
     }
   }
@@ -1840,11 +1840,12 @@ function compileTl(tl, loops) {
   // tocado pela direita vai para a esquerda; o resto alterna a partir da última mão, começando pela direita
   const cymT = G.filter(g => g.h.some(n => isCym(n.key) && CT[n.key] && n.stk !== 'L')).map(g => g.t);
   const rightBusy = t => cymT.some(x => Math.abs(x - t) > 1e-6 && Math.abs(x - t) < beat * .5 - 1e-6);
-  const hands = [[], []], kick = [], hat = [], cb = [], fx = [], hatShown = !!(PART['estante-chimbal'] && PART['estante-chimbal'].obj.visible);
+  const hands = [[], []], kick = [], k2 = [], hat = [], cb = [], fx = [], hatShown = !!(PART['estante-chimbal'] && PART['estante-chimbal'].obj.visible);
   let lastT = -9, lastH = 0;
   G.forEach(g => {
     g.f.forEach(n => {
-      if (n.inst === 'bass') { if (shown('bumbo') || (PART.bumbo && PART.bumbo.obj.visible)) { kick.push({t: g.t, v: n.vel, dyn: n.ghost ? .5 : n.dyn, acc: n.acc, ghost: n.ghost}); fx.push({t: g.t, key: 'bumbo', v: n.vel}); } }
+      if (n.inst === 'bass2') { if (shown('bumbo') || (PART.bumbo && PART.bumbo.obj.visible)) { k2.push({t: g.t, v: n.vel, dyn: n.ghost ? .5 : n.dyn, acc: n.acc, ghost: n.ghost, tq: 'duplo'}); fx.push({t: g.t, key: 'bumbo', v: n.vel}); } }
+      else if (n.inst === 'bass') { if (shown('bumbo') || (PART.bumbo && PART.bumbo.obj.visible)) { kick.push({t: g.t, v: n.vel, dyn: n.ghost ? .5 : n.dyn, acc: n.acc, ghost: n.ghost}); fx.push({t: g.t, key: 'bumbo', v: n.vel}); } }
       else if (n.inst === 'cowbellFoot') { if (PART['cowbell-pe'] && PART['cowbell-pe'].obj.visible) { cb.push({t: g.t, v: n.vel}); fx.push({t: g.t, key: 'cowbell-pe', v: n.vel}); } }
       else if (hatShown) { hat.push({t: g.t, lv: 0, p: 1}); fx.push({t: g.t, key: 'chimbal', v: .35}); }
     });
@@ -1886,8 +1887,9 @@ function compileTl(tl, loops) {
   const T = tecNow();
   tecHands(hands, beat, T.mao);
   // pedal duplo: nas sequências rápidas o pé esquerdo alterna com o direito (no automático, a partir de 4 notas seguidas)
-  const kl = [];
-  if (T.pe === 'duplo' || T.pe === 'auto') {
+  const kl = k2.slice().sort((a, b) => a.t - b.t);   // bumbo 2 escrito: pé esquerdo no pedal duplo
+  // com o bumbo 2 escrito na partitura, os pés seguem a escrita e a divisão automática não entra
+  if ((T.pe === 'duplo' || T.pe === 'auto') && !k2.length) {
     const fast = (a, b) => b.t - a.t < Math.min(.2, beat * .55) + 1e-6, keep = [];
     for (let i = 0; i < kick.length;) {
       let e = i; while (e + 1 < kick.length && fast(kick[e], kick[e + 1])) e++;
@@ -1897,6 +1899,7 @@ function compileTl(tl, loops) {
     }
     kick.length = 0; kick.push(...keep);
   }
+  kl.sort((a, b) => a.t - b.t);
   tecKick(kick, beat, T.pe === 'duplo' ? 'heelup' : T.pe);
   if (kl.length) { lf.push(...kl.map(k => ({t: k.t, w: 2}))); lf.sort((a, b) => a.t - b.t); }
   if (kl.length) { tecKick(kl, beat, 'heelup'); kl.forEach(k => { k.tq = 'duplo'; }); kick.forEach(k => { if (kl.length && k.tq !== 'duplo' && T.pe === 'duplo') k.tq = 'duplo'; }); }

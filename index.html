@@ -213,6 +213,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 .single { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
 .single .big { grid-column: 1 / -1; height: 64px; font-size: 18px; font-weight: 700; }
 .single.pair .big { grid-column: auto; height: 58px; font-size: 16px; }
+.single.multi .big, .single.multi .rest1 { display: none; }
+.single.multi { margin-top: 6px; }
+.single.multi .pick { grid-column: 1 / -1; }
 .staffseg { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .staffseg button { height: 34px; border: 0; border-radius: 8px; background: var(--chip); font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
 .staffseg button.on { background: var(--fg); color: var(--bg); }
@@ -482,6 +485,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
           <button id="b-slash">Marcar tempo ( / / / / )</button>
           <button id="b-mrest">Pausa de vários compassos</button>
           <button id="b-fillmark">Indicação “Fill - - -”</button>
+          <button id="b-perc">Linha de percussão neste compasso</button>
           <button id="b-rs">Início ‖:</button>
           <button id="b-re">Fim :‖</button>
           <button id="b-clear">Apagar notas (fica o compasso)</button>
@@ -836,7 +840,9 @@ const INST = {
   ride:       { name: 'Prato de condução',   short: 'Condução',   step: 8,  head: 'x',     cat: 'cym' },
   rideBell:   { name: 'Cúpula da condução',  short: 'Cúpula',     step: 8,  head: 'diam',  cat: 'cym' },
   hiHatRemote:{ name: 'Chimbal remoto (13")', short: 'Ch. remoto', step: 7, head: 'x',     cat: 'cym' },
-  crash:      { name: 'Prato de ataque',     short: 'Ataque',     step: 10, head: 'x',     cat: 'cym' },
+  crash:      { name: 'Prato de ataque 1',   short: 'Ataque 1',   step: 10, head: 'x',     cat: 'cym', num: '1' },
+  crash2:     { name: 'Prato de ataque 2',   short: 'Ataque 2',   step: 10, head: 'x',     cat: 'cym', num: '2' },
+  crash3:     { name: 'Prato de ataque 3',   short: 'Ataque 3',   step: 10, head: 'x',     cat: 'cym', num: '3' },
   splash:     { name: 'Splash',              short: 'Splash',     step: 11, head: 'x',     cat: 'cym' },
   china:      { name: 'China',               short: 'China',      step: 11, head: 'cx',    cat: 'cym' },
   cowbell:    { name: 'Cowbell',             short: 'Cowbell',    step: 7,  head: 'tri',   cat: 'cym' },
@@ -853,17 +859,22 @@ const INST = {
   floorTom:   { name: 'Surdo',               short: 'Surdo',      step: 3,  head: 'n',     cat: 'drum' },
   floorTom2:  { name: 'Surdo 2',             short: 'Surdo 2',    step: 2,  head: 'n',     cat: 'drum' },
   bass:       { name: 'Bumbo',               short: 'Bumbo',      step: 1,  head: 'n',     cat: 'foot' },
+  bass2:      { name: 'Bumbo 2 (pedal duplo, pé esquerdo)', short: 'Bumbo 2', step: 0, head: 'n', cat: 'foot' },
   rhythm:     { name: 'Ritmo (cabeça em barra)', short: 'Ritmo /', step: 4, head: 'rs',   cat: 'drum' }
 };
 const PAD_ORDER = ['hiHat', 'snare', 'bass', 'tom1', 'tom2', 'floorTom',
-                   'hiHatOpen', 'hiHatHalf', 'hiHatPedal', 'ride', 'rideBell', 'hiHatRemote', 'crash',
+                   'hiHatOpen', 'hiHatHalf', 'hiHatPedal', 'ride', 'rideBell', 'hiHatRemote', 'crash', 'crash2', 'crash3',
                    'tom3', 'floorTom2', 'rimshot', 'crossStick', 'china', 'splash',
-                   'cowbell', 'cowbellFoot', 'agogoHi', 'agogoLo', 'tamborim', 'rhythm'];
+                   'cowbell', 'cowbellFoot', 'bass2', 'agogoHi', 'agogoLo', 'tamborim', 'rhythm'];
 // instrumentos possíveis numa pauta de uma linha ('agogo' = agudo acima da linha e grave abaixo)
-const STAFF_INSTS = ['agogo', ...PAD_ORDER];
-const staffInstName = k => k === 'agogo' ? 'Agogô (agudo e grave)' : (INST[k] ? INST[k].name : k);
+const STAFF_INSTS = ['multi', 'agogo', ...PAD_ORDER];
+const staffInstName = k => k === 'multi' ? 'Vários instrumentos' : k === 'agogo' ? 'Agogô (agudo e grave)' : (INST[k] ? INST[k].name : k);
+// pauta de uma linha com vários instrumentos: agudos (pratos, cowbell, agogô agudo, tamborim) acima da linha, graves (bumbos, surdos, pedais, agogô grave) abaixo, o resto na linha
+const MULTI_HI = ['hiHat', 'hiHatOpen', 'hiHatHalf', 'ride', 'rideBell', 'hiHatRemote', 'crash', 'crash2', 'crash3', 'splash', 'china', 'cowbell', 'agogoHi', 'tamborim'];
+const MULTI_LO = ['bass', 'bass2', 'floorTom', 'floorTom2', 'agogoLo', 'hiHatPedal', 'cowbellFoot'];
+const multiStep = k => MULTI_HI.includes(k) ? 5 : MULTI_LO.includes(k) ? 3 : 4;
 const isFoot = k => INST[k].cat === 'foot';
-const isCymbal = k => ['hiHat', 'hiHatOpen', 'hiHatHalf', 'hiHatRemote', 'ride', 'rideBell', 'crash', 'splash', 'china'].includes(k);
+const isCymbal = k => ['hiHat', 'hiHatOpen', 'hiHatHalf', 'hiHatRemote', 'ride', 'rideBell', 'crash', 'crash2', 'crash3', 'splash', 'china'].includes(k);
 const DYN = { pp: 'pp', p: 'p', mp: 'mp', mf: 'mf', f: 'f', ff: 'ff', sfz: 'sfz', cresc: 'cresc.', dim: 'dim.' };
 const ORN = { none: 'Nenhum', flam: 'Flam', drag: 'Drag', buzz: 'Buzz z', trem1: 'Trem. ⁄', trem2: 'Trem. ⁄⁄', trem3: 'Trem. ⁄⁄⁄' };
 
@@ -1108,8 +1119,9 @@ const isBoth = sc => !!(sc.staff && sc.staff.type === 'both');
 const kitEv = (sc, m) => isBoth(sc) && sc.staff.active === 'upper' ? (m.alt || []) : m.events;
 const upEv = (sc, m) => isBoth(sc) && sc.staff.active === 'upper' ? m.events : (m.alt || []);
 const lineBelow = sc => isBoth(sc) && sc.staff.pos === 'below';
+const percOnly = sc => isBoth(sc) && !!sc.staff.only;
 function staffViews(sc) {
-  const below = lineBelow(sc), plain = m => ({ ...m, label: '', volta: 0, repeatTimes: 2, navStart: '', navEnd: '', fillMark: false, noCount: true });
+  const below = lineBelow(sc) || percOnly(sc), plain = m => ({ ...m, label: '', volta: 0, repeatTimes: 2, navStart: '', navEnd: '', fillMark: false, noCount: true });
   return {
     kit: { ...sc, staff: { type: 'kit' }, measures: sc.measures.map(m => ({ ...(below ? m : plain(m)), events: kitEv(sc, m) })) },
     up: { ...sc, staff: { type: 'single', inst: sc.staff.inst }, measures: sc.measures.map(m => ({ ...(below ? plain(m) : m), events: upEv(sc, m) })) }
@@ -1121,9 +1133,15 @@ function layoutRows(sc, width, sp, originX) {
   const pl = sc.perLine > 0 ? sc.perLine : Math.min(layoutSystems(v.kit, width, sp, originX, { needOnly: true }), layoutSystems(v.up, width, sp, originX, { needOnly: true }));
   const ks = layoutSystems(v.kit, width, sp, originX, { perLine: pl, time: true });
   const us = layoutSystems(v.up, width, sp, originX, { perLine: pl, time: true });
-  const below = lineBelow(sc);
+  const below = lineBelow(sc), only = percOnly(sc);
   return ks.map((k, i) => {
     const u = us[i];
+    // linha só nos compassos marcados: linha sem compasso marcado fica só com a bateria
+    if (only) {
+      const on = k.measures.filter(lm => sc.measures[lm.index].perc).map(lm => lm.index);
+      if (!on.length) return { kind: 'one', s: k, height: k.height, measures: k.measures, textBefore: k.textBefore, firstMeasure: k.firstMeasure, view: v.kit };
+      u.perc = new Set(on);
+    }
     if (below) {
       // bateria em cima, linha embaixo: distância do topo da bateria até o "topo" da pauta de 1 linha
       const gap = 4 * sp + Math.max(sp * 1.5, k.bottomPad - sp * 0.5) + (u.topPad - 2 * sp);
@@ -1136,7 +1154,7 @@ function layoutRows(sc, width, sp, originX) {
 function drawRow(ctx, sc, row, y, o) {
   o = o || {};
   const pr = o.playing || {};
-  if (row.kind === 'one') { row.s.y = y + row.s.topPad; drawSystem(ctx, sc, row.s, { ...o, playing: pr.kit }); return; }
+  if (row.kind === 'one') { row.s.y = y + row.s.topPad; drawSystem(ctx, row.view || sc, row.s, { ...o, playing: pr.kit, selection: row.view && sc.staff.active === 'upper' ? null : o.selection, cursor: row.view && sc.staff.active === 'upper' ? null : o.cursor }); return; }
   const u = row.up, k = row.kit, sp = k.sp, upActive = sc.staff.active === 'upper';
   const upO = { ...o, selection: upActive ? o.selection : null, cursor: upActive ? o.cursor : null, playing: pr.up, dim: o.editor && !upActive && !o.playing };
   const kitO = { ...o, selection: upActive ? null : o.selection, cursor: upActive ? null : o.cursor, playing: pr.kit, dim: o.editor && upActive && !o.playing };
@@ -1152,12 +1170,17 @@ function drawRow(ctx, sc, row, y, o) {
     return;
   }
   u.y = y + u.topPad; k.y = u.y + row.gap;
-  drawSystem(ctx, row.vUp, u, upO);
+  drawSystem(ctx, row.vUp, u, u.perc ? { ...upO, noName: true } : upO);
+  if (u.perc) {
+    // linha de percussão só nos compassos marcados: apaga a linha (e o que estiver nela) nos outros
+    ctx.fillStyle = PAPER;
+    u.measures.forEach((lm, j) => { if (!u.perc.has(lm.index)) ctx.fillRect(j === 0 ? u.x0 - lw * 2 : lm.x0 + lw, u.y - sp * 1.2, (lm.x1 - (j === 0 ? u.x0 - lw * 2 : lm.x0 + lw)) + lw * 0.5, sp * 6); });
+  }
   drawSystem(ctx, row.vKit, k, { ...kitO, isFirst: true });
   // liga as duas pautas: linha no início e barras de compasso atravessando
   ctx.fillStyle = INK;
-  ctx.fillRect(u.x0, u.y + sp, lw * 1.4, k.y - u.y - sp);
-  u.measures.forEach(lm => ctx.fillRect(lastX(u.measures, lm), u.y + 3 * sp, lw, k.y - u.y - 3 * sp));
+  if (!u.perc || u.perc.has(u.measures[0].index)) ctx.fillRect(u.x0, u.y + sp, lw * 1.4, k.y - u.y - sp);
+  u.measures.forEach((lm, j) => { if (!u.perc || u.perc.has(lm.index)) { ctx.fillRect(lastX(u.measures, lm), u.y + sp, lw, k.y - u.y - sp); if (j > 0 || u.perc) ctx.fillRect(lm.x0, u.y + sp, lw, 2 * sp); } });
 }
 function rowStaffAt(row, py) {
   if (row.kind !== 'two') return 'kit';
@@ -1180,7 +1203,7 @@ function drawSystem(ctx, score, s, o) {
   o = o || {};
   const sp = s.sp, top = s.y, hw = sp * 1.3, stemW = Math.max(0.6, sp * 0.13), lineW = Math.max(0.5, sp * 0.1);
   const single = !!(score.staff && score.staff.type === 'single');
-  const stepOf = inst => single ? (score.staff.inst === 'agogo' ? (inst === 'agogoLo' ? 3 : 5) : 4) : INST[inst].step;   // pauta de uma linha
+  const stepOf = inst => single ? (score.staff.inst === 'agogo' ? (inst === 'agogoLo' ? 3 : 5) : score.staff.inst === 'multi' ? multiStep(inst) : 4) : INST[inst].step;   // pauta de uma linha
   const bT = single ? top + sp : top, bH = single ? 2 * sp : 4 * sp;   // altura das barras de compasso
   const Y = st => top + 4 * sp - st * sp / 2;
   const TAU = Math.PI * 2;
@@ -1463,6 +1486,8 @@ function drawSystem(ctx, score, s, o) {
     for (const p of g.notes) {
       head(INST[p.n.inst].head, e.value, p.x, p.y);
       if (p.n.ghost) parens(p.x, p.y);
+      // ataque 1, 2 ou 3: número pequeno em cima, à direita da cabeça
+      if (INST[p.n.inst].num) { ctx.font = `700 ${sp * 1.15}px Barlow, Helvetica, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(INST[p.n.inst].num, p.x + hw + sp * 0.12, p.y - sp * 0.55); }
     }
     if (e.dots) {
       const dx = g.headX + hw + (g.anyRight ? hw : 0) + sp * 0.55;
@@ -1834,7 +1859,7 @@ const SOUND = {
   hiHat: [['n', { f: 7500, type: 'highpass', d: 0.05, g: 0.45 }]], hiHatOpen: [['n', { f: 6500, type: 'highpass', d: 0.45, g: 0.4 }]],
   hiHatHalf: [['n', { f: 6800, type: 'highpass', d: 0.18, g: 0.42 }]], hiHatPedal: [['n', { f: 6000, type: 'highpass', d: 0.07, g: 0.32 }]], hiHatRemote: [['n', { f: 8300, type: 'highpass', d: 0.045, g: 0.42 }]],
   ride: [['n', { f: 5200, type: 'bandpass', q: 0.7, d: 0.55, g: 0.3 }]], rideBell: [['t', { f0: 950, d: 0.7, g: 0.3 }]],
-  crash: [['n', { f: 4000, type: 'highpass', d: 1.5, g: 0.5 }]], splash: [['n', { f: 6000, type: 'highpass', d: 0.55, g: 0.5 }]],
+  crash: [['n', { f: 4000, type: 'highpass', d: 1.5, g: 0.5 }]], crash2: [['n', { f: 3500, type: 'highpass', d: 1.7, g: 0.5 }]], crash3: [['n', { f: 4600, type: 'highpass', d: 1.35, g: 0.5 }]], splash: [['n', { f: 6000, type: 'highpass', d: 0.55, g: 0.5 }]],
   china: [['n', { f: 3000, type: 'bandpass', q: 1, d: 1.1, g: 0.65 }]], cowbell: [['t', { f0: 560, d: 0.25, g: 0.14, w: 'square' }]], cowbellFoot: [['t', { f0: 540, d: 0.22, g: 0.12, w: 'square' }]],
   tamborim: [['t', { f0: 980, f1: 820, d: 0.09, g: 0.42 }], ['t', { f0: 1560, f1: 1400, d: 0.06, g: 0.2 }], ['t', { f0: 2110, d: 0.04, g: 0.1 }], ['n', { f: 4200, type: 'bandpass', q: 1.2, d: 0.035, g: 0.55 }], ['n', { f: 1500, type: 'bandpass', q: 3, d: 0.05, g: 0.25 }]],
   agogoHi: [['t', { f0: 1180, d: 0.5, g: 0.24 }], ['t', { f0: 2560, d: 0.3, g: 0.09 }], ['t', { f0: 3740, d: 0.16, g: 0.045 }], ['n', { f: 3600, type: 'bandpass', q: 2, d: 0.012, g: 0.22 }]],
@@ -1845,9 +1870,9 @@ const SOUND = {
   crossStick: [['n', { f: 2600, type: 'bandpass', q: 5, d: 0.05, g: 1.2 }]], bass: [['t', { f0: 125, f1: 46, d: 0.38, g: 1.3 }]]
 };
 // Mixagem (volume relativo) e posição no estéreo, do ponto de vista do baterista
-const MIX = { tamborim: 0.55, hiHatRemote: 0.5, agogoHi: 0.45, agogoLo: 0.45, cowbellFoot: 0.3, bass: 1.0, snare: 0.85, rimshot: 0.85, crossStick: 0.7, hiHat: 0.6, hiHatPedal: 0.5, hiHatHalf: 0.55, hiHatOpen: 0.55,
+const MIX = { bass2: 1.0, crash2: 0.55, crash3: 0.55, tamborim: 0.55, hiHatRemote: 0.5, agogoHi: 0.45, agogoLo: 0.45, cowbellFoot: 0.3, bass: 1.0, snare: 0.85, rimshot: 0.85, crossStick: 0.7, hiHat: 0.6, hiHatPedal: 0.5, hiHatHalf: 0.55, hiHatOpen: 0.55,
   ride: 0.5, rideBell: 0.45, crash: 0.55, splash: 0.5, china: 0.5, cowbell: 0.35, tom1: 0.78, tom2: 0.8, tom3: 0.82, floorTom: 0.85, floorTom2: 0.85 };
-const PAN = { tamborim: -0.55, hiHatRemote: 0.4, cowbellFoot: -0.45, bass: 0, snare: -0.18, rimshot: -0.18, crossStick: -0.18, hiHat: -0.38, hiHatPedal: -0.38, hiHatHalf: -0.38, hiHatOpen: -0.38,
+const PAN = { bass2: 0, crash2: 0.35, crash3: -0.5, tamborim: -0.55, hiHatRemote: 0.4, cowbellFoot: -0.45, bass: 0, snare: -0.18, rimshot: -0.18, crossStick: -0.18, hiHat: -0.38, hiHatPedal: -0.38, hiHatHalf: -0.38, hiHatOpen: -0.38,
   ride: 0.45, rideBell: 0.45, crash: -0.3, splash: -0.14, china: -0.5, cowbell: 0.3, tom1: -0.1, tom2: 0.08, tom3: 0.2, floorTom: 0.4, floorTom2: 0.52 };
 const HATS = ['hiHat', 'hiHatPedal', 'hiHatHalf', 'hiHatOpen'];
 // Timbres disponíveis. 'pearl' é o kit anterior (mono, kit-samples.js); os outros são pacotes estéreo
@@ -1962,13 +1987,17 @@ function voice(ac, dest, kind, p, t, vel) {
 function findSound(inst) {
   let rate = 1, gain = 1, k = inst;
   if (k === 'hiHatRemote' && !(Kit.inst && Kit.inst.hiHatRemote)) { k = 'hiHat'; rate = 1.12; gain = 0.85; }
+  // ataques 2 e 3 e bumbo 2: as amostras do ataque e do bumbo (o 2 um pouco mais grave, o 3 mais agudo)
+  if (k === 'crash2' && !(Kit.inst && Kit.inst.crash2)) { k = 'crash'; rate = 0.9; gain = 0.95; }
+  if (k === 'crash3' && !(Kit.inst && Kit.inst.crash3)) { k = 'crash'; rate = 1.08; gain = 0.92; }
+  if (k === 'bass2' && !(Kit.inst && Kit.inst.bass2)) { k = 'bass'; rate = 1; gain = 0.97; }
   const look = (map) => {
     let e = map && map[k];
     for (let hop = 0; e && e.alias && hop < 3; hop++) { rate *= e.rate || 1; gain *= e.gain || 1; k = e.alias; e = map[k]; }
     return e && e.layers ? e : null;
   };
   let e = look(Kit.inst), stereo = Kit.stereo;
-  if (!e && Kit.perc && inst !== 'hiHatRemote') { k = inst; rate = 1; gain = 1; e = look(Kit.perc.inst); stereo = true; }
+  if (!e && Kit.perc && !['hiHatRemote', 'crash2', 'crash3', 'bass2'].includes(inst)) { k = inst; rate = 1; gain = 1; e = look(Kit.perc.inst); stereo = true; }
   return e ? { e, rate, gain, stereo, key: k } : null;
 }
 // Um toque de um instrumento. vel: 0.15 (fantasma) … 1.3 (ff acentuado). Devolve o ganho (para abafar depois).
@@ -2372,6 +2401,7 @@ function normalize(score) {
     if (m.navStart == null) m.navStart = '';
     if (m.navEnd == null) m.navEnd = '';
     m.fillMark = !!m.fillMark;
+    m.perc = !!m.perc;
     if (m.textBefore === undefined) m.textBefore = null;
     m.events.forEach(e => { if (e.text == null) e.text = ''; if (e.tie == null) e.tie = false; if (e.dyn == null) e.dyn = ''; if (e.choke == null) e.choke = false; if (!e.ornament) e.ornament = 'none'; });
   });
@@ -2453,6 +2483,7 @@ function switchStaff(which) {
   persist(); render();
 }
 function convertNotes(list, inst) {
+  if (inst === 'multi') return;   // vários instrumentos: cada nota continua com o seu
   list.forEach(e => {
     if (!e.notes.length) return;
     const ghost = e.notes.some(n => n.ghost);
@@ -2472,7 +2503,7 @@ function setStaff(type, inst, pos) {
   edit(s => {
     swapStaffData(s, 'kit');                    // bateria de volta em m.events
     s.measures.forEach(m => { m.alt = m.alt || []; });
-    s.staff = { type, inst, active: 'kit', pos };
+    s.staff = { type, inst, active: 'kit', pos, ...(type === 'both' && cur.only ? { only: true } : {}) };
     if (type === 'single') s.measures.forEach(m => convertNotes(m.events, inst));
     if (type === 'both') s.measures.forEach(m => convertNotes(m.alt, inst));
   });
@@ -2483,7 +2514,7 @@ function setStaff(type, inst, pos) {
 const singleActive = () => !!(S.score.staff && (S.score.staff.type === 'single' || (S.score.staff.type === 'both' && S.score.staff.active === 'upper')));
 function pad(inst) {
   S.message = '';
-  if (singleActive()) { const k = S.score.staff.inst; inst = k === 'agogo' ? (inst === 'agogoLo' ? 'agogoLo' : 'agogoHi') : k; }
+  if (singleActive()) { const k = S.score.staff.inst; if (k !== 'multi') inst = k === 'agogo' ? (inst === 'agogoLo' ? 'agogoLo' : 'agogoHi') : k; }
   if (S.chord) {
     const target = S.selection || markerTarget();
     if (!target || !evAt(target)) { msg('Toque numa nota da pauta para somar instrumentos a ela'); return; }
@@ -2519,6 +2550,7 @@ function insert(notes) {
   const s = clone(S.score);
   let m = Math.max(0, Math.min(S.cursor.m, s.measures.length - 1));
   let i = Math.min(S.cursor.i, s.measures[m].events.length);
+  if (percOnly(s) && s.staff.active === 'upper' && !s.measures[m].perc) { msg(`O compasso ${m + 1} não tem linha de percussão. Marque em Compasso → “Linha de percussão neste compasso”.`); return; }
   if (s.measures[m].simile) { msg(`Este compasso está como “${kindName(s.measures[m])}”. Para escrever notas, desligue na aba Compasso.`); return; }
   while (i >= visibleEvents(s.measures[m]).length && fcmp(remaining(s.measures[m]), ZERO) <= 0) {
     m++; i = 0;
@@ -2702,6 +2734,25 @@ function applyKind(i, kind, bars) {
   return true;
 }
 function toggleKind(i, kind) { const k = mKind(S.score.measures[i]); applyKind(i, k === kind || (kind === 'rep2' && k === 'rep2b') ? 'notes' : kind); }
+// linha de percussão (1 linha, vários instrumentos) só nos compassos escolhidos, acima da bateria
+function togglePercLine(i) {
+  const st = S.score.staff || { type: 'kit' };
+  if (st.type === 'single') { msg('A partitura inteira já está em uma linha. Volte para a bateria (5 linhas) em Ajustes para marcar compassos.'); return; }
+  if (st.type === 'both' && !st.only) { msg('A linha de 1 linha já aparece em todos os compassos. Escolha só a bateria em Ajustes para marcar compassos.'); return; }
+  const on = !S.score.measures[i].perc;
+  edit(s => {
+    if (s.staff.type !== 'both') {
+      s.measures.forEach(m => { m.alt = m.alt || []; });
+      s.staff = { type: 'both', inst: 'multi', active: 'kit', pos: 'above', only: true };
+    }
+    swapStaffData(s, 'kit');
+    s.measures[i].perc = on;
+    if (!on) s.measures[i].alt = [];   // a linha some: as notas dela também
+    if (!s.measures.some(m => m.perc)) { s.staff = { type: 'kit', inst: 'snare' }; s.measures.forEach(m => { m.alt = []; }); }
+  });
+  S.chord = false; S.selection = null; clampCursor(); render();
+  flash(on ? `Linha de percussão no compasso ${i + 1}: toque nela para escrever (vários instrumentos)` : `Linha de percussão tirada do compasso ${i + 1}`);
+}
 function toggleMeasureFlag(i, key) {
   if (key === 'simile' && i === 0) { msg('O primeiro compasso não tem anterior para repetir'); return; }
   edit(s => { s.measures[i][key] = !s.measures[i][key]; });
@@ -2803,6 +2854,7 @@ function buildPalette() {
   $('#b-slash').onclick = () => toggleKind(cm(), 'slash');
   $('#b-mrest').onclick = () => { const i = cm(); if (mKind(S.score.measures[i]) === 'mrest') { applyKind(i, 'notes'); return; } if (applyKind(i, 'mrest', 4)) flash('Pausa de 4 compassos. Mude o número em “Fórmula, seção e casas…”'); };
   $('#b-fillmark').onclick = () => toggleMeasureFlag(cm(), 'fillMark');
+  $('#b-perc').onclick = () => togglePercLine(cm());
   $('#b-rs').onclick = () => toggleMeasureFlag(cm(), 'repeatStart');
   $('#b-re').onclick = () => toggleMeasureFlag(cm(), 'repeatEnd');
   $('#b-del').onclick = () => {
@@ -2871,16 +2923,17 @@ function renderStatus() {
 
 function renderPalette() {
   renderStatus();
-  const single = singleActive(), both = isBoth(S.score);
-  $('#pads').hidden = single; $('#singlePads').hidden = !single; $('#chordBtn').hidden = single;
+  const single = singleActive(), both = isBoth(S.score), multi = single && S.score.staff.inst === 'multi';
+  $('#pads').hidden = single && !multi; $('#singlePads').hidden = !single; $('#chordBtn').hidden = single && !multi;
+  $('#singlePads').classList.toggle('multi', multi);
   $('#staffSeg').hidden = !both; $('#pal').classList.toggle('both', both); $('#staffSeg').classList.toggle('below', lineBelow(S.score));
   if (both) {
-    $('#segUp').textContent = (S.score.staff.inst === 'agogo' ? 'Agogô' : staffInstName(S.score.staff.inst)) + ' (1 linha)';
+    $('#segUp').textContent = (S.score.staff.inst === 'agogo' ? 'Agogô' : S.score.staff.inst === 'multi' ? 'Percussão' : staffInstName(S.score.staff.inst)) + ' (1 linha)';
     $('#segUp').classList.toggle('on', S.score.staff.active === 'upper'); $('#segKit').classList.toggle('on', S.score.staff.active !== 'upper');
   }
   if (single) {
     const k = S.score.staff.inst, pair = k === 'agogo', b = $('#singleNote'), b2 = $('#singleNote2');
-    const k1 = pair ? 'agogoHi' : k;
+    const k1 = pair ? 'agogoHi' : k === 'multi' ? 'snare' : k;
     b.className = 'pad big ' + INST[k1].cat; b.textContent = '♪  ' + INST[k1].name; b.setAttribute('aria-label', 'Escrever nota: ' + INST[k1].name);
     b2.hidden = !pair; $('#singlePads').classList.toggle('pair', pair);
     if (pair) { b2.className = 'pad big ' + INST.agogoLo.cat; b2.textContent = '♪  ' + INST.agogoLo.name; b2.setAttribute('aria-label', 'Escrever nota: Agogô grave'); }
@@ -2905,7 +2958,7 @@ function renderPalette() {
   const m = S.score.measures[curMeasure()];
   const mk = mKind(m);
   $('#b-simile').classList.toggle('on', mk === 'one'); $('#b-rep2').classList.toggle('on', /^rep2/.test(mk)); $('#b-slash').classList.toggle('on', mk === 'slash');
-  $('#b-mrest').classList.toggle('on', mk === 'mrest'); $('#b-fillmark').classList.toggle('on', !!m.fillMark); $('#b-rs').classList.toggle('on', !!m.repeatStart); $('#b-re').classList.toggle('on', !!m.repeatEnd);
+  $('#b-mrest').classList.toggle('on', mk === 'mrest'); $('#b-fillmark').classList.toggle('on', !!m.fillMark); $('#b-perc').classList.toggle('on', !!(m.perc && percOnly(S.score))); $('#b-rs').classList.toggle('on', !!m.repeatStart); $('#b-re').classList.toggle('on', !!m.repeatEnd);
   $('#b-paste').disabled = !S.clip; $('#b-paste').style.opacity = S.clip ? '' : '.45';
   $('#undoBtn').disabled = !S.undo.length; $('#redoBtn').disabled = !S.redo.length;
 }
@@ -2958,7 +3011,15 @@ function renderScore() {
     drawRow(ctx, sc, s, 0, { editor: true, selection: S.selection, cursor: S.cursor, isFirst: i === 0, playing: S.playRef, eraser: S.eraser ? S.eraseWhat : false });
   });
 }
-function render() { renderScore(); renderPalette(); renderRef(); updateStudyBadge(); }
+// linha de percussão só em alguns compassos: o cursor da linha fica sempre num compasso que tem a linha
+function fixPercCursor() {
+  const sc = S.score;
+  if (!percOnly(sc) || sc.staff.active !== 'upper' || (sc.measures[S.cursor.m] && sc.measures[S.cursor.m].perc)) return;
+  let k = sc.measures.findIndex((m, j) => j >= S.cursor.m && m.perc), atEnd = false;
+  if (k < 0) { k = sc.measures.map(m => m.perc).lastIndexOf(true); atEnd = true; }
+  if (k >= 0) S.cursor = { m: k, i: atEnd ? sc.measures[k].events.length : 0 };
+}
+function render() { fixPercCursor(); renderScore(); renderPalette(); renderRef(); updateStudyBadge(); }
 function revealCursor() {
   const m = S.selection ? S.selection.m : S.cursor.m;
   const sys = systemsCache.findIndex(s => s.measures.some(lm => lm.index === m));
@@ -2978,8 +3039,10 @@ $('#systems').addEventListener('click', e => {
   const r = c.getBoundingClientRect();
   if (Player.playing) stopPlayback();
   let s = row.s;
+  if (row.kind !== 'two' && isBoth(S.score) && S.score.staff.active === 'upper') switchStaff('kit');
   if (row.kind === 'two') {
-    const which = rowStaffAt(row, e.clientY - r.top);
+    let which = rowStaffAt(row, e.clientY - r.top);
+    if (which === 'upper' && row.up.perc) { const lm = row.up.measures.find(q => e.clientX - r.left >= q.x0 && e.clientX - r.left <= q.x1); if (!lm || !row.up.perc.has(lm.index)) which = 'kit'; }
     if (which !== S.score.staff.active) switchStaff(which);
     s = which === 'upper' ? row.up : row.kit;
   }
@@ -3830,7 +3893,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v61';
+const APP_VERSION = 'bateria-score-v62';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
@@ -3884,7 +3947,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // st = manulação (R/L por passo) · rs / re = ritornelo · x3 = vezes · lbl=A = letra · % = repete o anterior · / = marcar tempo · fill
 const EXL_LANES = {
   H: { x: 'hiHat', o: 'hiHatOpen', h: 'hiHatHalf' }, J: { x: 'hiHatRemote' }, P: { x: 'hiHatPedal' }, R: { x: 'ride', b: 'rideBell' }, B: { x: 'rideBell' },
-  C: { x: 'crash' }, Y: { x: 'splash' }, Z: { x: 'china' }, W: { x: 'cowbell' }, V: { x: 'cowbellFoot' }, A: { x: 'agogoHi', l: 'agogoLo' },
+  C: { x: 'crash' }, U: { x: 'crash2' }, Q: { x: 'crash3' }, D: { x: 'bass2' }, Y: { x: 'splash' }, Z: { x: 'china' }, W: { x: 'cowbell' }, V: { x: 'cowbellFoot' }, A: { x: 'agogoHi', l: 'agogoLo' },
   S: { x: 'snare', c: 'crossStick', r: 'rimshot' }, T: { x: 'tamborim' }, X: { x: 'crossStick' }, '1': { x: 'tom1' }, '2': { x: 'tom2' }, '3': { x: 'tom3' },
   F: { x: 'floorTom' }, G: { x: 'floorTom2' }, K: { x: 'bass' }, N: { x: 'rhythm' }
 };
@@ -4650,7 +4713,7 @@ setSave('Exemplo · carregando…');
 // Todos os formatos viram uma lista de ataques { t (em semibreves), notes:[{inst, ghost}], accent, ornament, sticking, len? }
 // e passam pelo mesmo quantizador, que escreve as figuras, pausas e quiálteras por tempo.
 const GM_DRUMS = { 35: 'bass', 36: 'bass', 37: 'crossStick', 38: 'snare', 39: 'snare', 40: 'snare', 41: 'floorTom2', 43: 'floorTom',
-  45: 'tom3', 47: 'tom2', 48: 'tom1', 50: 'tom1', 42: 'hiHat', 44: 'hiHatPedal', 46: 'hiHatOpen', 49: 'crash', 57: 'crash',
+  45: 'tom3', 47: 'tom2', 48: 'tom1', 50: 'tom1', 42: 'hiHat', 44: 'hiHatPedal', 46: 'hiHatOpen', 49: 'crash', 57: 'crash2',
   51: 'ride', 59: 'ride', 53: 'rideBell', 52: 'china', 55: 'splash', 56: 'cowbell', 67: 'agogoHi', 68: 'agogoLo' };
 function nameToInst(name) {
   const s = String(name || '').toLowerCase();
