@@ -1510,21 +1510,21 @@ function build() {
   rod(hatHeel(.05, .085), V(HAT.x, .28, HAT.z), .005, M.dark, hs);
   add('estante-chimbal', 'Estante do chimbal', 'ferragens', hs, [.35, 0, 0]);
 
-  // Tamborim 6" à esquerda do chimbal, preso no tubo da estante por um clamp duplo e um braço com articulação,
-  // a pele virada para o baterista para a mão esquerda tocar com a baqueta
+  // Tamborim 6" como na bateria do Leandro: embaixo do chimbal, um pouco à esquerda e mais perto do baterista, quase
+  // deitado na altura da caixa; preso no tubo da estante do chimbal por um clamp duplo e um braço curto com articulação
   {
-    const TP = V(HAT.x + .27, .79, HAT.z - .04), tg = new THREE.Group(); tg.position.copy(TP);
-    tg.rotation.order = 'YXZ'; tg.rotation.y = -.55; tg.rotation.x = -.62;
+    const TP = V(HAT.x + .055, .6, HAT.z - .195), tg = new THREE.Group(); tg.position.copy(TP);
+    tg.rotation.order = 'YXZ'; tg.rotation.y = .2; tg.rotation.x = -.14;
     const t = drum(.152, .046, {lugs: 6, die: true, shell: M.chrome, top: M.head, bot: M.inner});
     tg.add(t);
-    const ts = new THREE.Group(), C1 = V(HAT.x, .58, HAT.z), C2 = V(HAT.x + .045, .58, HAT.z);
+    const ts = new THREE.Group(), C1 = V(HAT.x, .5, HAT.z), C2 = V(HAT.x, .5, HAT.z - .042);
     cyl(.021, .05, M.chrome, ts, C1); cyl(.017, .05, M.chrome, ts, C2); box(.03, .04, .04, M.chrome, ts, C1.clone().lerp(C2, .5));
-    wing(ts, C1.clone().add(V(0, 0, .021)), V(0, 0, 1)); wing(ts, C2.clone().add(V(0, 0, .017)), V(0, 0, 1));
-    const K = V(HAT.x + .2, .66, HAT.z - .05), back = V(0, -1, 0).applyEuler(tg.rotation).multiplyScalar(.05), M0 = TP.clone().add(back);
-    rod(C2, K, .0085, M.chrome, ts); ball(K, .016, M.chrome, ts); wing(ts, K.clone().add(V(0, 0, .016)), V(0, 0, 1));
-    rod(K, M0, .0085, M.chrome, ts); box(.04, .02, .03, M.chrome, ts, M0);
+    wing(ts, C1.clone().add(V(.021, 0, 0)), V(1, 0, 0)); wing(ts, C2.clone().add(V(.017, 0, 0)), V(1, 0, 0));
+    const down = V(0, -1, 0).applyEuler(tg.rotation), M0 = TP.clone().addScaledVector(down, .045), K = V(HAT.x + .03, .52, HAT.z - .12);
+    rod(C2, K, .0085, M.chrome, ts); ball(K, .016, M.chrome, ts); wing(ts, K.clone().add(V(.016, 0, 0)), V(1, 0, 0));
+    rod(K, M0, .0085, M.chrome, ts); box(.035, .02, .035, M.chrome, ts, M0);
     tg.add(ts); ts.position.sub(TP); ts.quaternion.copy(tg.quaternion).invert(); ts.position.applyQuaternion(ts.quaternion);
-    add('tamborim', 'Tamborim 6"', 'percussao', tg, [.3, .3, -.1], 'tamborim', 'drum', {drum: t});
+    add('tamborim', 'Tamborim 6"', 'percussao', tg, [.3, .2, -.2], 'tamborim', 'drum', {drum: t});
   }
   // Pratos de ataque e de condução em estantes girafa
   [['ataque1', 'Ataque 16"', .203, .055, .022, V(.4, 1.2, .02), [-.3, 0, .2], 'crash', V(.62, 0, .26), [60, 180, 300], [.3, .35, .3]],
