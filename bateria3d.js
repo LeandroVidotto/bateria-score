@@ -1510,6 +1510,22 @@ function build() {
   rod(hatHeel(.05, .085), V(HAT.x, .28, HAT.z), .005, M.dark, hs);
   add('estante-chimbal', 'Estante do chimbal', 'ferragens', hs, [.35, 0, 0]);
 
+  // Tamborim 6" à esquerda do chimbal, preso no tubo da estante por um clamp duplo e um braço com articulação,
+  // a pele virada para o baterista para a mão esquerda tocar com a baqueta
+  {
+    const TP = V(HAT.x + .27, .79, HAT.z - .04), tg = new THREE.Group(); tg.position.copy(TP);
+    tg.rotation.order = 'YXZ'; tg.rotation.y = -.55; tg.rotation.x = -.62;
+    const t = drum(.152, .046, {lugs: 6, die: true, shell: M.chrome, top: M.head, bot: M.inner});
+    tg.add(t);
+    const ts = new THREE.Group(), C1 = V(HAT.x, .58, HAT.z), C2 = V(HAT.x + .045, .58, HAT.z);
+    cyl(.021, .05, M.chrome, ts, C1); cyl(.017, .05, M.chrome, ts, C2); box(.03, .04, .04, M.chrome, ts, C1.clone().lerp(C2, .5));
+    wing(ts, C1.clone().add(V(0, 0, .021)), V(0, 0, 1)); wing(ts, C2.clone().add(V(0, 0, .017)), V(0, 0, 1));
+    const K = V(HAT.x + .2, .66, HAT.z - .05), back = V(0, -1, 0).applyEuler(tg.rotation).multiplyScalar(.05), M0 = TP.clone().add(back);
+    rod(C2, K, .0085, M.chrome, ts); ball(K, .016, M.chrome, ts); wing(ts, K.clone().add(V(0, 0, .016)), V(0, 0, 1));
+    rod(K, M0, .0085, M.chrome, ts); box(.04, .02, .03, M.chrome, ts, M0);
+    tg.add(ts); ts.position.sub(TP); ts.quaternion.copy(tg.quaternion).invert(); ts.position.applyQuaternion(ts.quaternion);
+    add('tamborim', 'Tamborim 6"', 'percussao', tg, [.3, .3, -.1], 'tamborim', 'drum', {drum: t});
+  }
   // Pratos de ataque e de condução em estantes girafa
   [['ataque1', 'Ataque 16"', .203, .055, .022, V(.4, 1.2, .02), [-.3, 0, .2], 'crash', V(.62, 0, .26), [60, 180, 300], [.3, .35, .3]],
    ['ataque2', 'Ataque 18"', .229, .06, .024, V(-.46, 1.28, .14), [-.3, 0, -.18], 'crash2', V(-.7, 0, .4), [60, 180, 300], [-.3, .35, .3]],
@@ -1603,7 +1619,7 @@ function toast(t) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 900);
 }
 const SNDI = {bumbo: 'bass', caixa: 'snare', tom1: 'tom1', tom2: 'tom2', surdo1: 'floorTom', surdo2: 'floorTom2', chimbal: 'hiHat', conducao: 'ride',
-  ataque1: 'crash', ataque2: 'crash', ataque3: 'crash', splash: 'splash', china: 'china', cowbell: 'cowbell', remoto: 'hiHatRemote', 'cowbell-pe': 'cowbellFoot'};
+  ataque1: 'crash', ataque2: 'crash', ataque3: 'crash', splash: 'splash', china: 'china', cowbell: 'cowbell', tamborim: 'tamborim', remoto: 'hiHatRemote', 'cowbell-pe': 'cowbellFoot'};
 function strike(p) {
   p.hit = 1; p.age = 0;
   if (cfg.preview && SNDI[p.key]) { try { cfg.preview(SNDI[p.key]); } catch (e) {} }
@@ -1709,7 +1725,7 @@ function focusCam(hands) {
 const LIVE = {bl: 0, last: null, tl: null, ev: null, lastTau: null, on: null};
 const ease = q => q <= 0 ? 0 : q >= 1 ? 1 : q * (2 - q), smooth = q => q <= 0 ? 0 : q >= 1 ? 1 : q * q * (3 - 2 * q);
 const PIECE = {hiHat: 'chimbal', hiHatOpen: 'chimbal', hiHatHalf: 'chimbal', ride: 'conducao', rideBell: 'cupula', crash: 'ataque1', splash: 'splash', china: 'china',
-  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', hiHatRemote: 'remoto', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
+  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', hiHatRemote: 'remoto', tamborim: 'tamborim', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
   floorTom: 'surdo1', floorTom2: 'surdo2'};
 const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'splash' || k === 'china' || k === 'cowbell' || k === 'remoto';
 const partOf = key => key === 'cupula' ? 'conducao' : key === 'cross' ? 'caixa' : key;
@@ -1835,7 +1851,7 @@ function compileTl(tl, loops) {
       asg = [[hs[0], 1], [hs[1], 0]];
     } else {
       const n = hs[0];
-      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : n.key === 'cross' ? 0 : isCym(n.key) ? 1 : ost ? 0 : g.t - lastT <= beat * .6 ? 1 - lastH : 1;
+      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : n.key === 'cross' || n.key === 'tamborim' ? 0 : isCym(n.key) ? 1 : ost ? 0 : g.t - lastT <= beat * .6 ? 1 - lastH : 1;
       asg = [[n, s]]; lastT = g.t; lastH = s;
     }
     asg.filter(([n]) => shown(n.key)).forEach(([n, s]) => {
