@@ -203,47 +203,6 @@ function plankTex() {
   }
   const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
-// parede de estúdio: painéis acústicos quadrados de tecido preto, ripas verticais de carvalho e sanca com LED quente no alto
-function wallTex() {
-  const W = 2048, H = 640, [c, g] = cnv(W, H), [e, ge] = cnv(W, H), mx = W / 7, my = H / 4.6, yy = m => H - m * my;
-  g.fillStyle = '#0c0d10'; g.fillRect(0, 0, W, H); ge.fillStyle = '#000'; ge.fillRect(0, 0, W, H);
-  g.fillStyle = '#050506'; g.fillRect(0, yy(.1), W, .1 * my);
-  const tiles = (x0, x1) => {
-    const n = Math.max(1, Math.round((x1 - x0) / mx / .64)), tw = (x1 - x0) / n, gx = .022 * mx, gy = .022 * my;
-    for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) {
-      const x = x0 + i * tw + gx / 2, y = yy(.24 + (j + 1) * .64 - .02), w = tw - gx, hh = .62 * my - gy;
-      g.fillStyle = '#030304'; g.fillRect(x - 2, y - 2, w + 4, hh + 4);
-      const t = .88 + Math.random() * .2;
-      g.fillStyle = `rgb(${23 * t | 0},${24 * t | 0},${28 * t | 0})`; g.fillRect(x, y, w, hh);
-      const sh = g.createLinearGradient(0, y, 0, y + hh); sh.addColorStop(0, 'rgba(255,255,255,.06)'); sh.addColorStop(.5, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(0,0,0,.18)');
-      g.fillStyle = sh; g.fillRect(x, y, w, hh);
-      for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${Math.random() * .045})`; g.fillRect(x + Math.random() * (w - 2), y + Math.random() * (hh - 2), 2, 2); }
-    }
-  };
-  const slats = (x0, x1) => {
-    g.fillStyle = '#050403'; g.fillRect(x0, yy(4.06), x1 - x0, 3.92 * my);
-    const step = .044 * mx, sw = .03 * mx;
-    for (let x = x0 + (step - sw) / 2; x + sw <= x1; x += step) {
-      const t = Math.random(), gr = g.createLinearGradient(x, 0, x + sw, 0);
-      gr.addColorStop(0, `rgb(${184 + t * 26 | 0},${124 + t * 20 | 0},${70 + t * 14 | 0})`); gr.addColorStop(1, `rgb(${132 + t * 22 | 0},${86 + t * 16 | 0},${44 + t * 10 | 0})`);
-      g.fillStyle = gr; g.fillRect(x, yy(4.02), sw, 3.86 * my);
-      for (let k = 0; k < 3; k++) { g.fillStyle = `rgba(70,40,18,${.15 + Math.random() * .15})`; g.fillRect(x + Math.random() * sw, yy(4.02), 1, 3.86 * my); }
-    }
-  };
-  slats(0, .8 * mx); tiles(.8 * mx, 3.4 * mx); slats(3.4 * mx, 4.2 * mx); tiles(4.2 * mx, 7 * mx);
-  // sanca: faixa escura no alto e fita de LED que lava a parede de cima para baixo
-  const ly = yy(4.38);
-  g.fillStyle = '#060607'; g.fillRect(0, 0, W, ly);
-  const glow = g.createLinearGradient(0, ly, 0, ly + 1.1 * my);
-  glow.addColorStop(0, 'rgba(255,176,96,.34)'); glow.addColorStop(.35, 'rgba(255,160,80,.12)'); glow.addColorStop(1, 'rgba(255,160,80,0)');
-  g.fillStyle = glow; g.fillRect(0, ly, W, 1.1 * my);
-  g.fillStyle = '#ffd9a6'; g.fillRect(0, ly - 3, W, 6);
-  ge.fillStyle = '#ffb764'; ge.fillRect(0, ly - 3, W, 6);
-  const eg = ge.createLinearGradient(0, ly, 0, ly + .5 * my); eg.addColorStop(0, 'rgba(255,150,70,.35)'); eg.addColorStop(1, 'rgba(255,150,70,0)');
-  ge.fillStyle = eg; ge.fillRect(0, ly, W, .5 * my);
-  const m = tex(c), em = tex(e); m.wrapS = em.wrapS = THREE.RepeatWrapping; m.repeat.set(2, 1); em.repeat.set(2, 1);
-  return {m, em};
-}
 function oldWoodTex() {
   const W = 1024, H = 512, [c, g] = cnv(W, H), [b, h] = cnv(W, H);
   const gr = g.createLinearGradient(0, 0, 0, H);
@@ -442,20 +401,109 @@ const PM = {
 };
 
 /* ---------- base giratória e piso ---------- */
-const PLANK = plankTex(); PLANK.repeat.set(10, 10);
-const floor = new THREE.Mesh(new THREE.CircleGeometry(20, 64), new THREE.MeshStandardMaterial({map: PLANK, color: C(0x93796a), roughness: .64, metalness: .05}));
-floor.rotation.x = -Math.PI / 2; floor.position.y = -.002; floor.receiveShadow = true;
-scene.add(floor);
-// estúdio em volta da bateria: quatro paredes com painéis acústicos pretos, ripas de carvalho e sanca de LED quente
-// (só a face de dentro aparece: com a câmera fora da sala, a parede some e não tapa a bateria)
+// sala de gravação pequena (6,4 m × 6,4 m, pé-direito de 3 m): parede de ripas de carvalho com LED atrás do baterista,
+// painéis acústicos de tecido nas laterais, bass traps nos cantos, nuvem acústica com spots sobre a bateria e o vidro
+// da técnica na frente. Cada parede some quando a câmera passa para o lado de fora dela (a sala vira uma maquete aberta)
+const RM = {x0: -3.2, x1: 3.2, z0: -3, z1: 3.4, h: 3};
+const ROOM = [];
+const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
 {
-  const WT = wallTex(), wm = new THREE.MeshStandardMaterial({map: WT.m, emissiveMap: WT.em, emissive: C(0xffffff), emissiveIntensity: .9, roughness: .82, metalness: .02});
-  const wg = new THREE.PlaneGeometry(14, 4.6);
-  [[0, -7, 0], [7, 0, -Math.PI / 2], [0, 7, Math.PI], [-7, 0, Math.PI / 2]].forEach(([x, z, ry]) => {
-    const w = new THREE.Mesh(wg, wm); w.position.set(x, 2.3, z); w.rotation.y = ry; w.receiveShadow = true; scene.add(w);
+  const W = RM.x1 - RM.x0, D = RM.z1 - RM.z0, cx = (RM.x0 + RM.x1) / 2, cz = (RM.z0 + RM.z1) / 2;
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map: PLANK, color: C(0x9a7e6c), roughness: .78, metalness: .02}));
+  floor.rotation.x = -Math.PI / 2; floor.position.set(cx, -.002, cz); floor.receiveShadow = true; scene.add(floor);
+  const plaster = new THREE.MeshStandardMaterial({color: C(0x202126), roughness: .95, metalness: 0});
+  const felt = new THREE.MeshStandardMaterial({color: C(0x08080a), roughness: 1});
+  const fabric = [0x40434b, 0x4d4842, 0x93452a].map(c => new THREE.MeshStandardMaterial({color: C(c), roughness: .98, metalness: 0}));
+  const oak = new THREE.MeshStandardMaterial({color: C(0xb7804a), roughness: .62, metalness: .02});
+  const led = new THREE.MeshBasicMaterial({color: C(0xffc78a)});
+  const wash = (w, h) => {   // luz do LED lavando a parede: degradê que some para baixo
+    const [c, g] = cnv(16, 256), gr = g.createLinearGradient(0, 0, 0, 256);
+    gr.addColorStop(0, 'rgba(255,178,104,.7)'); gr.addColorStop(.3, 'rgba(255,160,90,.24)'); gr.addColorStop(1, 'rgba(255,150,80,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 16, 256);
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: tex(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}));
+  };
+  // parede: grupo com a face de dentro virada para o centro; n = normal para dentro
+  const wall = (len, x, z, ry, n) => {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
+    const pl = new THREE.Mesh(new THREE.PlaneGeometry(len, RM.h), plaster); pl.position.y = RM.h / 2; pl.receiveShadow = true; g.add(pl);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(len, .1, .015), felt); base.position.set(0, .05, .008); g.add(base);
+    ROOM.push({g, p: V(x, 0, z), n});
+    return g;
+  };
+  // atrás do baterista: ripas de carvalho sobre feltro preto, com fita de LED no alto e embaixo
+  {
+    const g = wall(W, cx, RM.z0, 0, V(0, 0, 1)), sw = .034, gap = .052, n = Math.floor((W - .4) / gap), hh = RM.h - .5;
+    const bk = new THREE.Mesh(new THREE.PlaneGeometry(n * gap + .06, hh + .06), felt); bk.position.set(0, .25 + hh / 2, .004); g.add(bk);
+    const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(sw, hh, .022), oak, n), mx = new THREE.Matrix4(), col = new THREE.Color();
+    for (let i = 0; i < n; i++) {
+      mx.makeTranslation(-n * gap / 2 + gap * (i + .5), .25 + hh / 2, .03); sl.setMatrixAt(i, mx);
+      const t = .82 + Math.random() * .3; sl.setColorAt(i, col.setRGB(t, t * .97, t * .93));
+    }
+    sl.receiveShadow = true; g.add(sl);
+    [[RM.h - .2, 1], [.2, -1]].forEach(([y, dir]) => {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(n * gap, .016, .016), led); st.position.set(0, y, .05); g.add(st);
+      const w2 = wash(n * gap, 1.1); w2.position.set(0, y - dir * .55, .045); if (dir < 0) w2.rotation.z = Math.PI; g.add(w2);
+    });
+  }
+  // laterais: painéis de tecido (um na cor ferrugem) em duas fileiras
+  const panels = (g, len, accent) => {
+    const pw = 1.05, ph = .95, cols = Math.floor((len - 1.2) / 1.2);
+    for (let i = 0; i < cols; i++) for (let j = 0; j < 2; j++) {
+      const m = (i === accent && j === 1) ? fabric[2] : fabric[(i + j) % 2];
+      const b = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, .07), m);
+      b.position.set(-((cols - 1) * 1.2) / 2 + i * 1.2, .85 + j * 1.1 + ph / 2, .035); b.receiveShadow = true; g.add(b);
+    }
+    const cove = new THREE.Mesh(new THREE.BoxGeometry(len - .3, .016, .016), led); cove.position.set(0, RM.h - .12, .03); g.add(cove);
+    const w2 = wash(len - .3, .9); w2.position.set(0, RM.h - .57, .02); g.add(w2);
+  };
+  panels(wall(D, RM.x1, cz, -Math.PI / 2, V(-1, 0, 0)), D, 1);
+  panels(wall(D, RM.x0, cz, Math.PI / 2, V(1, 0, 0)), D, 3);
+  // frente: vidro da técnica com a mesa de som acesa lá dentro, painéis dos lados
+  {
+    const g = wall(W, cx, RM.z1, Math.PI, V(0, 0, -1));
+    const ww = 2.6, wh = 1.15, wy = 1.55;
+    const [c, gx] = cnv(512, 256);
+    const bg = gx.createLinearGradient(0, 0, 0, 256); bg.addColorStop(0, '#07090c'); bg.addColorStop(1, '#141820'); gx.fillStyle = bg; gx.fillRect(0, 0, 512, 256);
+    gx.fillStyle = '#0d0f13'; gx.fillRect(40, 150, 432, 106);
+    for (let i = 0; i < 120; i++) { gx.fillStyle = ['#ffb35c', '#7ee08a', '#5fb4ff', '#ff6a4a'][i % 4]; gx.globalAlpha = .5 + Math.random() * .5; gx.fillRect(56 + (i % 40) * 10.2, 162 + (i / 40 | 0) * 14, 4, 3); }
+    gx.globalAlpha = 1; gx.fillStyle = '#1c2a3a'; gx.fillRect(150, 60, 90, 56); gx.fillRect(272, 60, 90, 56);
+    gx.fillStyle = 'rgba(120,170,230,.55)'; gx.fillRect(156, 66, 78, 44); gx.fillRect(278, 66, 78, 44);
+    const inside = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshBasicMaterial({map: tex(c), color: C(0x8a8a8a)}));
+    inside.position.set(0, wy, -.01); g.add(inside);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshStandardMaterial({color: C(0x0c1016), roughness: .04, metalness: .6, transparent: true, opacity: .42}));
+    glass.position.set(0, wy, .02); g.add(glass);
+    const fr = new THREE.MeshStandardMaterial({color: C(0x1a1b1f), roughness: .5, metalness: .3});
+    [[0, wy + wh / 2 + .04, ww + .16, .08], [0, wy - wh / 2 - .04, ww + .16, .08], [-ww / 2 - .04, wy, .08, wh], [ww / 2 + .04, wy, .08, wh]].forEach(([x, y, w, h]) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .1), fr); m.position.set(x, y, .03); g.add(m);
+    });
+    [-1, 1].forEach(sd => { const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1.9, .07), fabric[0]); b.position.set(sd * 2.35, 1.6, .035); g.add(b); });
+  }
+  // bass traps nos quatro cantos: colunas triangulares de tecido escuro
+  const trapG = new THREE.CylinderGeometry(.42, .42, RM.h, 3, 1);
+  [[RM.x0, RM.z0], [RM.x1, RM.z0], [RM.x0, RM.z1], [RM.x1, RM.z1]].forEach(([x, z]) => {
+    const t = new THREE.Mesh(trapG, fabric[0]); t.position.set(x, RM.h / 2, z);
+    t.rotation.y = Math.atan2(cx - x, cz - z) + Math.PI; scene.add(t);
+    ROOM.push({g: t, p: V(x, 0, z), n: V(cx - x, 0, cz - z).normalize(), corner: 1});
   });
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({color: C(0x0a0a0c), roughness: .92}));
-  ceil.rotation.x = Math.PI / 2; ceil.position.y = 4.6; scene.add(ceil);
+  // teto escuro com nuvem acústica e spots quentes sobre a bateria
+  {
+    const g = new THREE.Group(); scene.add(g);
+    const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({color: C(0x0b0b0d), roughness: .95}));
+    ce.rotation.x = Math.PI / 2; ce.position.set(cx, RM.h, cz); g.add(ce);
+    const cl = new THREE.Mesh(new THREE.BoxGeometry(2.8, .08, 2.4), fabric[1]); cl.position.set(0, RM.h - .35, -.3); g.add(cl);
+    const dl = new THREE.CircleGeometry(.055, 24), dm = new THREE.MeshBasicMaterial({color: C(0xfff0d6)});
+    [[-.9, -1.1], [0, -1.1], [.9, -1.1], [-.9, .5], [0, .5], [.9, .5]].forEach(([x, z]) => { const d = new THREE.Mesh(dl, dm); d.rotation.x = Math.PI / 2; d.position.set(x, RM.h - .395, z); g.add(d); });
+    ROOM.push({g, ceil: 1});
+  }
+}
+// esconde as paredes que ficam entre a câmera e a bateria
+function roomCull(cam) {
+  const c = cam.position;
+  ROOM.forEach(r => {
+    if (r.ceil) r.g.visible = c.y < RM.h - .45;
+    else if (r.corner) r.g.visible = c.x > RM.x0 + .3 && c.x < RM.x1 - .3 && c.z > RM.z0 + .3 && c.z < RM.z1 - .3;
+    else r.g.visible = (c.x - r.p.x) * r.n.x + (c.z - r.p.z) * r.n.z > .15;
+  });
 }
 const turn = new THREE.Group();
 scene.add(turn);
@@ -876,7 +924,10 @@ function headParts() {
 
 /* ---------- baterista: esqueleto, pose e técnica ---------- */
 // medidas de um homem de 1,78 m sentado: braço, antebraço, punho até o fulcro, baqueta à frente e atrás do fulcro, coxa e canela
-const BD = {lean: .1, Lu: .3, Lf: .265, Lh: .07, Ls: .29, Lb: .118, Lt: .44, Lc: .43};
+const BD = {lean: .1, Lu: .3, Lf: .265, Lh: .07, Ls: .29, Lb: .118, Lt: .44, Lc: .43, Go: .03};
+// pegada: a baqueta passa pelos dedos, do lado da palma, uns 3 cm abaixo da linha do punho; assim a ponta de trás
+// sai por baixo da base da mão, fora do antebraço, como na pegada real (palma para baixo)
+function gripUp(d, m, roll) { return Y_.clone().addScaledVector(d, -Y_.dot(d)).normalize().applyAxisAngle(d, -m * (roll != null ? roll : .2)); }
 const SPB = V(TX, .7, TZ + .01);                                         // base da coluna, pivô do tronco
 const TOR = {sh: [V(.176, .405, -.01), V(-.176, .405, -.01)], neck: V(0, .49, .025)};
 const PELV = V(TX, .62, TZ + .02), HIPS = [V(TX + .094, .625, TZ + .03), V(TX - .094, .625, TZ + .03)];   // [esquerdo, direito]
@@ -898,7 +949,7 @@ function elbowAt(Sh, W0, m) {
 function armPose(side, Sh, c, lf, lw, fwd) {
   const m = side ? -1 : 1;
   const qs = qAx(fwd, m * .3 * lf);
-  const W0 = Sh.clone().add(c.P.clone().addScaledVector(c.d0, -BD.Ls).addScaledVector(c.h0, -BD.Lh).sub(Sh).applyQuaternion(qs));
+  const W0 = Sh.clone().add(c.P.clone().addScaledVector(c.d0, -BD.Ls).addScaledVector(c.h0, -BD.Lh).addScaledVector(gripUp(c.d0, m, c.roll), BD.Go).sub(Sh).applyQuaternion(qs));
   const E = elbowAt(Sh, W0, m);
   let ne = new THREE.Vector3().crossVectors(W0.clone().sub(E), Sh.clone().sub(E));
   ne = ne.lengthSq() > 1e-10 ? ne.normalize() : V(m, 0, 0);
@@ -906,8 +957,8 @@ function armPose(side, Sh, c, lf, lw, fwd) {
   const d = c.d0.clone().applyQuaternion(qs).applyAxisAngle(ne, lf), hd = c.h0.clone().applyQuaternion(qs).applyAxisAngle(ne, lf);
   const aw = new THREE.Vector3().crossVectors(d, Y_).normalize();
   d.applyAxisAngle(aw, lw); hd.applyAxisAngle(aw, lw * .92);
-  const H = W.clone().addScaledVector(hd, BD.Lh);
-  const u = Y_.clone().addScaledVector(d, -Y_.dot(d)).normalize().applyAxisAngle(d, -m * (c.roll != null ? c.roll : .2));
+  const u = gripUp(d, m, c.roll);
+  const H = W.clone().addScaledVector(hd, BD.Lh).addScaledVector(u, -BD.Go);
   const x = new THREE.Vector3().crossVectors(u, d);
   return {S: Sh, E, W, H, f: d, u, x, ne, tip: H.clone().addScaledVector(d, BD.Ls)};
 }
@@ -1094,7 +1145,7 @@ function contacts() {
   // a baqueta aponta para a peça a partir do peito, aberta em V: a esquerda cruza para a direita e vice-versa
   // o punho e o antebraço seguem a baqueta: ela sai da mão quase na linha do antebraço, só um pouco virada para dentro
   // (dev), e a mão fica no meio do caminho entre o antebraço e a baqueta. Acha a posição por aproximações.
-  const DEV = .5;
+  const DEV = .78;
   const mk = (P, n, s, alpha, roll, yv, dev) => {
     const m = s ? -1 : 1, base = TOR.sh[s].clone().applyQuaternion(qc0).add(SPB);
     const stick = ah => {
@@ -1104,11 +1155,11 @@ function contacts() {
     };
     let ah = V(P.x - base.x, 0, P.z - base.z).normalize().applyAxisAngle(Y_, -m * yv[s]), d0 = stick(ah), h0 = d0.clone();
     for (let it = 0; it < 12; it++) {
-      const W0 = P.clone().addScaledVector(d0, -BD.Ls).addScaledVector(h0, -BD.Lh), E = elbowAt(base, W0, m);
+      const W0 = P.clone().addScaledVector(d0, -BD.Ls).addScaledVector(h0, -BD.Lh).addScaledVector(gripUp(d0, m, roll), BD.Go), E = elbowAt(base, W0, m);
       const fa = W0.clone().sub(E).normalize(), fh = V(fa.x, 0, fa.z).normalize().applyAxisAngle(Y_, -m * dev);
       ah.lerp(fh, .6).normalize();
       d0 = stick(ah);
-      h0 = fa.clone().lerp(d0, .45).normalize();
+      h0 = fa.clone().lerp(d0, .38).normalize();
     }
     return {P, d0, h0, roll};
   };
@@ -1129,11 +1180,11 @@ function contacts() {
       const h0 = d0.clone().applyAxisAngle(n, m * .3);
       return {P, d0, h0, roll: .12};
     });
-    if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .25, [.2, .35], .3));
-    if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .25, [.2, .1], .3)); return; }
-    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.6, .15], fl ? .3 : DEV)
-      : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .3, [.5, -.05], .3)
-      : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .25, p.key === 'conducao' ? [.2, .35] : [.2, .15], .3));
+    if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .25, [.2, .35], .48));
+    if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .25, [.2, .1], .48)); return; }
+    out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.6, .15], fl ? .5 : DEV)
+      : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .3, [.5, -.05], .48)
+      : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .25, p.key === 'conducao' ? [.2, .35] : [.2, .15], .48));
   });
   return out;
 }
@@ -1873,6 +1924,7 @@ function frame() {
   stepTween(dt);
   if (!dirty) return;
   dirty--;
+  roomCull(camera);
   renderer.render(scene, camera);
 }
 function show() {
@@ -2032,7 +2084,9 @@ function film(o) {
       }
       renderer.setScissorTest(true);
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
+      roomCull(camM);
       renderer.setViewport(0, 0, W1, H1); renderer.setScissor(0, 0, W1, H1); renderer.render(scene, camM);
+      roomCull(camT);
       const dv = DECOR && DECOR.visible; if (DECOR) DECOR.visible = false;   // na vista de cima os microfones tapariam as peças
       renderer.setViewport(W1, H1 - TY - H2, W2, H2); renderer.setScissor(W1, H1 - TY - H2, W2, H2); renderer.render(scene, camT);
       if (DECOR) DECOR.visible = dv;
