@@ -1107,8 +1107,10 @@ function drummer(st) {
   [1, -1].forEach(s => tor(s * .072, .315, .07, .072, .058, .04, .03));
   tor(0, .37, -.03, .15, .07, .085, .05);
   [1, -1].forEach(s => tor(s * .1, .425, -.012, .083, .029, .054, .04));
-  // pescoço: base no tronco, alto na cabeça
-  cap(tp(V(0, .43, .005)), tp(TOR.neck), .047, .044, .025, 0, 1);
+  // pescoço: base larga no tronco e trapézio descendo para os ombros, para a cabeça não parecer solta de perfil
+  [1, -1].forEach(s => tor(s * .064, .425, -.02, .076, .036, .054, .045));
+  tor(0, .415, .03, .08, .03, .05, .04);
+  cap(tp(V(0, .41, -.006)), tp(V(0, .49, .008)), .056, .048, .03, 1, 1);
   // braços: deltoide e manga da camiseta, bíceps e tríceps, antebraço, punho e palma
   P0.arms.forEach((a, s) => {
     const b = 3 + s * 3, m = s ? -1 : 1, ua = a.E.clone().sub(a.S).normalize(), fa = a.W.clone().sub(a.E).normalize();
@@ -1145,7 +1147,7 @@ function drummer(st) {
   g.updateMatrixWorld(true);
   body.bind(new THREE.Skeleton(bones));
   // cabeça presa ao osso da cabeça: malha real de cabeça e pescoço, olhos com córnea e cabelo em camadas
-  const hd = new THREE.Group(); hd.position.set(0, .1148, .1127); hd.scale.setScalar(1.05); bones[2].add(hd);
+  const hd = new THREE.Group(); hd.position.set(0, .113, .088); hd.scale.setScalar(1.05); bones[2].add(hd);
   const HG = headParts();
   const hm = new THREE.Mesh(HG.head, HG.skin); hm.castShadow = hm.receiveShadow = true; hd.add(hm);
   hd.add(new THREE.Mesh(HG.eye, HG.eyeM));
