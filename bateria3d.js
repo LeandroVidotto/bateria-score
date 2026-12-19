@@ -61,6 +61,10 @@ const css = `
 #b3Panel .b3tec b.U{background:#2f7fbf}
 #b3Panel .b3tec b.T,#b3Panel .b3tec b.G{background:#4a5563}
 #b3Panel .b3tec b.N{background:#3e6b58}
+#b3Panel .b3tec b.hD{background:#e0452c}
+#b3Panel .b3tec b.hE{background:#2f7fe0}
+#b3Panel .b3tec span{opacity:.55;transition:opacity .08s}
+#b3Panel .b3tec span.on{opacity:1;border-color:#e9eef3}
 #b3Panel .b3tec b.K{background:#7a5bc0}
 #b3Panel .b3tec i{font-style:normal;color:#9fb0c2;font-weight:600}
 @media (max-width:520px){#b3Panel .b3tec{font-size:11px;gap:3px}#b3Panel .b3tec span{padding:2px 6px}}
@@ -562,7 +566,7 @@ function tripod(p, x, z, h, sp, angs) {
   cyl(.02, .006, M.plastic, p, top.clone().add(V(0, .027, 0)), false);
 }
 function hoopPts(r, kind) {
-  if (kind === 'wood') return [[r + .001, -.018], [r + .013, -.018], [r + .016, -.014], [r + .016, .013], [r + .013, .016], [r + .001, .016], [r + .001, -.018]];
+  if (kind === 'wood') return [[r + .001, -.021], [r + .021, -.021], [r + .027, -.016], [r + .029, -.006], [r + .029, .012], [r + .025, .019], [r + .019, .021], [r + .001, .021], [r + .001, -.021]];
   if (kind === 'die') return [[r + .002, -.012], [r + .0085, -.012], [r + .0095, -.004], [r + .0095, .013], [r + .0088, .0175], [r + .0068, .0205], [r + .0042, .0205], [r + .0025, .0175], [r + .002, .012], [r + .002, -.012]];
   return [[r + .002, -.012], [r + .0065, -.012], [r + .0065, .01], [r + .012, .013], [r + .012, .017], [r + .002, .017], [r + .002, -.012]];
 }
@@ -590,7 +594,7 @@ function drum(d, h, o) {
   mesh(hp, hm, top);
   mesh(hp, hm, bot).rotation.x = Math.PI;
   const n = o.lugs || 8, lugH = o.wood ? .05 : .034, lg = new THREE.SphereGeometry(1, Q.s * 2, Q.s);
-  const rows = o.wood ? [h * .3, -h * .3] : [h / 2 - .031, -(h / 2 - .031)], ro = o.wood ? r + .026 : o.die ? r + .016 : r + .0095, lr = r + .004;
+  const rows = o.wood ? [h * .3, -h * .3] : [h / 2 - .031, -(h / 2 - .031)], ro = o.wood ? r + .036 : o.die ? r + .016 : r + .0095, lr = r + .004;
   const rodL = o.wood ? .1 : o.die ? .07 : .06, rodG = new THREE.CylinderGeometry(.0026, .0026, rodL, 6), earG = new THREE.BoxGeometry(.013, .009, .022);
   const capG = new THREE.CylinderGeometry(.0055, .0055, .007, 8), teeG = new THREE.CylinderGeometry(.003, .003, .05, 6), clawG = new THREE.BoxGeometry(.012, .034, .014);
   for (let i = 0; i < n; i++) {
@@ -1126,13 +1130,17 @@ function drummer(st) {
   const gl = new THREE.Mesh(HG.gola, M.collar); gl.castShadow = gl.receiveShadow = true; hd.add(gl);
   HG.shells.forEach(([sg, sm], i) => { if (S.hi || i % 2) { const s = new THREE.Mesh(sg, sm); s.receiveShadow = true; hd.add(s); } });
   // mãos: dedos e baqueta presos ao osso da mão
+  const bands = [];
   [5, 8].forEach((b, s) => {
     fingers(bones[b], s ? -1 : 1);
     mesh(STICK, M.stick, bones[b]);
+    // faixa colorida perto da ponta: vermelha na baqueta da mão direita, azul na da esquerda (liga com Golpes)
+    const bd = mesh(new THREE.CylinderGeometry(.0079, .0079, .045, Q.s * 2), new THREE.MeshStandardMaterial({color: C(s ? 0xe0452c : 0x2f7fe0), roughness: .45}), bones[b], false);
+    bd.rotation.x = Math.PI / 2; bd.position.z = .19; bd.visible = TEC.ver; bands.push(bd);
   });
   // pés: tênis presos ao osso do pé
   [11, 14].forEach(b => mesh(SHOE, M.shoe, bones[b]));
-  RIG = {g, bones, body, P: P0};
+  RIG = {g, bones, body, P: P0, bands};
   return g;
 }
 // pontos de toque de cada peça para cada mão [esquerda, direita]: ponta da baqueta, direção da baqueta e da mão
@@ -1175,7 +1183,10 @@ function contacts() {
     // aro (cross-stick): a mão esquerda deita a baqueta sobre a pele, a ponta de trás apoiada perto da borda,
     // e o corpo da baqueta bate no aro do lado oposto (por volta de 1 a 2 horas, na visão do baterista)
     if (p.key === 'caixa') out.cross = [0, 1].map(s => {
-      const m = s ? -1 : 1, dir = lat.clone().multiplyScalar(-m * .96).addScaledVector(toD, .18).normalize();
+      // a ponta da baqueta aponta para o tom 2 (o corpo dela bate no aro desse lado)
+      const t2 = PARTS.find(q => q.key === 'tom2'), m = s ? -1 : 1;
+      let dir = t2 ? V(0, 0, 0).applyMatrix4(loc(t2.obj)).sub(C).projectOnPlane(n) : null;
+      dir = dir && dir.lengthSq() > 1e-6 ? dir.normalize() : lat.clone().multiplyScalar(-m * .96).addScaledVector(toD, .18).normalize();
       const P = C.clone().addScaledVector(dir, R + .08).addScaledVector(n, .021), d0 = dir.clone().addScaledVector(n, .035).normalize();
       const h0 = d0.clone().applyAxisAngle(n, m * .3);
       return {P, d0, h0, roll: .12};
@@ -1243,7 +1254,6 @@ function build() {
     rod(m, f, .0095, M.chrome, kickG);
     mesh(new THREE.CylinderGeometry(.012, .016, .025, Q.s * 2), M.rubber, kickG).position.copy(f);
   });
-  box(.06, .03, .08, M.chrome, kickG, V(0, KR + .012, .04));
   badge(kick, V(0, 0, -1), KH * .12);
   const kickP = add('bumbo', 'Bumbo 22"', 'bumbo', kickG, [0, 0, .6], 'kick', 'drum', {drum: kick});
 
@@ -1356,21 +1366,21 @@ function build() {
   [[.356, .356, -.44, .66, -.47, 'surdo1', 'Surdo 14"', [-.35, .15, -.3], [60, 180, 300]], [.406, .406, -.73, .66, -.79, 'surdo2', 'Surdo 16"', [-.5, .15, -.35], [0, 120, 240]]].forEach(([d, h, x, top, z, snd, name, ex, legs]) => {
     const t = drum(d, h, {lugs: 8, die: true, top: M.head, bot: M.reso}), r = d / 2, y = top - h / 2;
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.05, 0, -.04); w.add(t); badge(t, inLocal(w, V(0, 0, 1)), h * .1);
-    // pés: suporte com placa no casco, bloco com furo e parafuso em T; perna de 10,5 mm quase vertical, um pouco
-    // acima do suporte, trava de memória embaixo dele, dobra para fora perto do chão e pé de borracha
+    // pés: suporte fundido com placa curva no casco e bloco onde a perna passa inclinada, parafuso em T e trava de memória;
+    // perna reta de 12,7 mm, aberta uns 12° para fora, sobrando acima do suporte, e pé de borracha largo
     legs.forEach(dg => {
-      const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), out = V(sa, 0, ca), yb = h * .2, fy = -y + .008;
-      box(.026, .075, .008, M.chrome, w, V(sa * (r + .004), yb, ca * (r + .004))).rotation.y = a;
-      const blk = V(sa * (r + .027), yb, ca * (r + .027));
-      box(.032, .044, .03, M.chrome, w, blk).rotation.y = a;
-      cyl(.0145, .05, M.chrome, w, blk.clone().addScaledVector(out, .012));
-      wing(w, blk.clone().addScaledVector(out, .027), out);
-      const lx = r + .039, top = V(sa * lx, yb + .07, ca * lx), kn = V(sa * (lx + .028), fy + .11, ca * (lx + .028)), ft = V(sa * (lx + .06), fy + .022, ca * (lx + .06));
-      rod(top, kn, .0053, M.chrome, w); ball(kn, .0053, M.chrome, w, false); rod(kn, ft, .0053, M.chrome, w);
-      ball(top, .0053, M.chrome, w, false);
-      const ml = blk.clone().addScaledVector(out, .012).add(V(0, -.038, 0));
-      cyl(.012, .012, M.chrome, w, ml); box(.008, .008, .02, M.chrome, w, ml.clone().addScaledVector(out, .012)).rotation.y = a;
-      lathe([[.0005, 0], [.017, 0], [.0175, .004], [.013, .012], [.0085, .03], [.0075, .034], [.0005, .034]], M.rubber, w).position.set(ft.x, fy - .008, ft.z);
+      const a = rad(dg), sa = Math.sin(a), ca = Math.cos(a), out = V(sa, 0, ca), yb = h * .18, fy = -y + .006;
+      const pl = mesh(new THREE.CylinderGeometry(r + .006, r + .006, .085, 10, 1, true, a - .13, .26), M.chrome, w); pl.position.y = yb;
+      const B = V(sa * (r + .034), yb, ca * (r + .034)), F = V(sa * (r + .15), fy + .03, ca * (r + .15)), ld = B.clone().sub(F).normalize();
+      const bk = box(.03, .062, .026, M.chrome, w, V(sa * (r + .018), yb, ca * (r + .018))); bk.rotation.y = a;
+      const hub = mesh(new THREE.CylinderGeometry(.017, .017, .055, Q.s * 2), M.chrome, w); hub.position.copy(B); hub.quaternion.setFromUnitVectors(UP, ld);
+      wing(w, B.clone().addScaledVector(out, .017), out);
+      const T = B.clone().addScaledVector(ld, .085);
+      rod(F, T, .0064, M.chrome, w); ball(T, .0064, M.chrome, w, false);
+      const ml = mesh(new THREE.CylinderGeometry(.0125, .0125, .014, Q.s * 2), M.chrome, w); ml.position.copy(B).addScaledVector(ld, -.042); ml.quaternion.copy(hub.quaternion);
+      box(.009, .009, .022, M.chrome, w, ml.position.clone().addScaledVector(out, .014)).rotation.y = a;
+      const fo = lathe([[.0005, 0], [.021, 0], [.022, .005], [.016, .016], [.0105, .036], [.009, .042], [.0005, .042]], M.rubber, w);
+      fo.position.set(F.x, fy - .006, F.z); fo.quaternion.setFromUnitVectors(UP, V(ld.x * .35, 1, ld.z * .35).normalize());
     });
     add(snd, name, 'surdos', w, ex, snd, 'drum', {drum: t});
   });
@@ -1876,8 +1886,13 @@ function tecShow(tau) {
   const box = E('b3Tec');
   if (!TEC.ver || !LIVE.ev) { box.hidden = true; return; }
   const I = tecInfo(LIVE.ev, tau), L = [];
-  [[1, 'Mão D'], [0, 'Mão E']].forEach(([s, nm]) => { const n = I.m[s]; if (n) L.push(`<span><b class="${n.st}">${n.st === 'G' ? 'g' : n.st}</b>${nm} · ${GOLPE[n.st]} <i>${TEC_NOME[n.tq] || ''}</i></span>`); });
-  if (I.k) L.push(`<span><b class="K">${I.k.ht === 'h' ? 'H' : I.k.ht === 't' ? 'T' : '•'}</b>Bumbo <i>${TEC_NOME[I.k.tq] || ''}</i></span>`);
+  // a mão vem escrita como na partitura (D direita, E esquerda), na cor da faixa da baqueta; a mão que acabou de tocar acende
+  [[1, 'D', 'Direita'], [0, 'E', 'Esquerda']].forEach(([s, lt, nm]) => {
+    const n = I.m[s]; if (!n) return;
+    const now = Math.abs(n.t - tau) < .16;
+    L.push(`<span class="${now ? 'on' : ''}"><b class="h${lt}">${lt}</b>${nm} · ${GOLPE[n.st]} <i>${TEC_NOME[n.tq] || ''}</i></span>`);
+  });
+  if (I.k) L.push(`<span class="${Math.abs(I.k.t - tau) < .16 ? 'on' : ''}"><b class="K">B</b>Bumbo <i>${TEC_NOME[I.k.tq] || ''}${I.k.ht === 'h' ? ' (calcanhar)' : I.k.ht === 't' ? ' (ponta)' : ''}</i></span>`);
   const h = L.join('');
   if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
   box.hidden = !L.length;
@@ -1924,7 +1939,7 @@ function animate(dt) {
     el.onchange = () => { TEC[k] = el.value; tecSave(); LIVE.tl = null; toast(({mao: 'Mãos', pe: 'Bumbo', hat: 'Chimbal'})[k] + ': ' + (el.value === 'auto' ? 'automático (segue a lição)' : L.find(x => x[0] === el.value)[1])); };
   });
   E('b3Ver').setAttribute('aria-pressed', TEC.ver);
-  E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; };
+  E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; if (RIG && RIG.bands) RIG.bands.forEach(b => { b.visible = TEC.ver; }); poke(); };
   E('b3Spin').onclick = () => setSpin(!S.spin);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
   E('b3Close').onclick = () => hide();
