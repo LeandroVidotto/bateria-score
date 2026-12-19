@@ -50,14 +50,29 @@ const css = `
 #b3Panel .b3toast.on{opacity:1}
 #b3Panel.full{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 #b3Panel.full .b3vp{flex:1;height:auto}
+#b3Panel .b3tecrow{display:flex;gap:6px;width:100%;align-items:center;flex-wrap:wrap}
+#b3Panel .b3tecrow select{flex:1 1 86px;min-width:0;font-size:13px}
+#b3Panel #b3Ver{flex:0 0 auto;font-size:13px}
+#b3Panel .b3tec{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:4px;pointer-events:none;font-size:13px;font-weight:700}
+#b3Panel .b3tec[hidden]{display:none}
+#b3Panel .b3tec span{background:rgba(12,15,19,.78);border:1px solid #3a434e;border-radius:9px;padding:3px 8px;color:#dfe6ee;white-space:nowrap}
+#b3Panel .b3tec b{display:inline-block;min-width:1.4em;text-align:center;border-radius:6px;margin-right:4px;background:#2c3440;color:#fff}
+#b3Panel .b3tec b.F,#b3Panel .b3tec b.D{background:#c0452c}
+#b3Panel .b3tec b.U{background:#2f7fbf}
+#b3Panel .b3tec b.T,#b3Panel .b3tec b.G{background:#4a5563}
+#b3Panel .b3tec b.N{background:#3e6b58}
+#b3Panel .b3tec b.K{background:#7a5bc0}
+#b3Panel .b3tec i{font-style:normal;color:#9fb0c2;font-weight:600}
+@media (max-width:520px){#b3Panel .b3tec{font-size:11px;gap:3px}#b3Panel .b3tec span{padding:2px 6px}}
 @media (min-width:760px){#b3Panel .b3row{display:contents}#b3Panel .b3vp{height:clamp(260px,46vh,560px)}}
 @media (prefers-reduced-motion:reduce){#b3Panel *{transition:none!important}}`;
 const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button></div></div>
-<div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button></div>
+<div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
+<div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
 const E = id => panel.querySelector('#' + id);
 const cv = E('b3Cv'), vp = panel.querySelector('.b3vp');
@@ -943,6 +958,8 @@ function solvePose(st) {
     return a;
   });
   const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, st.ak, st.gr, st.floorK, st.kup, st.khd || 0, st.kbo || 0)];
+  if (st.ksw) { const F = feet[1], B = F.A.clone().addScaledVector(F.f, .14).addScaledVector(F.u, -.082), q = qAx(Y_, st.ksw);
+    F.A = B.clone().add(F.A.clone().sub(B).applyQuaternion(q)); F.f = F.f.clone().applyQuaternion(q); F.u = F.u.clone().applyQuaternion(q); }
   const legs = [0, 1].map(s => {
     const F = feet[s], hip = HIPS[s], K = ik(hip, F.A, BD.Lt, BD.Lc, s ? V(-.2, .45, 1) : V(.1, 1, .4)), b = 9 + s * 3;
     const kn = new THREE.Vector3().crossVectors(K.clone().sub(hip), F.A.clone().sub(K)).normalize();
@@ -1500,6 +1517,91 @@ const PIECE = {hiHat: 'chimbal', hiHatOpen: 'chimbal', hiHatHalf: 'chimbal', rid
 const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'splash' || k === 'china' || k === 'cowbell';
 const partOf = key => key === 'cupula' ? 'conducao' : key === 'cross' ? 'caixa' : key;
 const shown = key => { const k = partOf(key); return !!(PART[k] && PART[k].obj.visible && CT[key]); };
+/* ---------- motor de técnica ----------
+   Cada nota recebe um dos quatro golpes do sistema down-up (Gary Chaffee, Technique Patterns): full (começa e termina
+   alto), down (começa alto e termina baixo), tap (começa e termina baixo) e up (começa baixo e termina alto). O acento
+   parte do alto e a nota sem acento parte de baixo; o golpe sai do acento desta nota e da próxima nota da mesma mão.
+   A técnica diz quem faz a altura: Moeller (o antebraço chicoteia e o punho vem solto atrás; no up o antebraço sobe e
+   a ponta da baqueta fica para trás), down-up de punho, free stroke (rebote, todas na mesma altura), dedos/push-pull
+   (pouca altura, quase sem antebraço) e braço inteiro. No automático a técnica sai do andamento de cada mão.
+   Pés: heel-down (redondo e controlado), heel-up (curto e forte), slide e heel-toe nas dobradas, swivel nas sequências
+   rápidas; chimbal com o calcanhar levantado, apoiado ou em balanço (heel-toe). */
+const TEC_MAO = [['auto', 'Mãos'], ['moeller', 'Moeller'], ['downup', 'Down-up'], ['free', 'Free stroke'], ['dedos', 'Dedos/push-pull'], ['braco', 'Braço inteiro']];
+const TEC_PE = [['auto', 'Bumbo'], ['heelup', 'Heel-up'], ['heeldown', 'Heel-down'], ['slide', 'Slide'], ['heeltoe', 'Heel-toe'], ['swivel', 'Swivel']];
+const TEC_HAT = [['auto', 'Chimbal'], ['levantado', 'Calcanhar alto'], ['apoiado', 'Calcanhar apoiado'], ['balanco', 'Balanço (heel-toe)']];
+const TEC_NOME = {moeller: 'Moeller', downup: 'Down-up', free: 'Free stroke', dedos: 'Dedos', braco: 'Braço', pulso: 'Punho',
+  heelup: 'Heel-up', heeldown: 'Heel-down', slide: 'Slide', heeltoe: 'Heel-toe', swivel: 'Swivel'};
+const GOLPE = {F: 'Full', D: 'Down', T: 'Tap', U: 'Up', G: 'Fantasma', N: 'Normal'};
+const TEC = (() => { const d = {mao: 'auto', pe: 'auto', hat: 'auto', ver: true}; try { return Object.assign(d, JSON.parse(localStorage.getItem('b3tec') || '{}')); } catch (e) { return d; } })();
+function tecSave() { try { localStorage.setItem('b3tec', JSON.stringify(TEC)); } catch (e) {} }
+// escolha do painel; no automático vale a técnica da lição aberta (quando ela tem uma)
+function tecNow() {
+  let L = null; try { L = cfg.tech && cfg.tech(); } catch (e) {}
+  L = L || {};
+  return {mao: TEC.mao !== 'auto' ? TEC.mao : L.mao || 'auto', pe: TEC.pe !== 'auto' ? TEC.pe : L.pe || 'auto', hat: TEC.hat !== 'auto' ? TEC.hat : L.hat || 'auto'};
+}
+// fa: parte da altura feita pelo antebraço · wh: chicote · lag: o antebraço desce antes do punho · cap: altura máxima · flat: mesma altura
+const PERFIL = {
+  moeller: {fa: .55, wh: .34, lag: .09, cap: 1.1},
+  downup: {fa: .16, wh: 0, lag: .03, cap: 1.05},
+  free: {fa: .3, wh: .06, lag: .05, cap: 1, flat: 1},
+  dedos: {fa: .02, wh: 0, lag: .015, cap: .38},
+  braco: {fa: .7, wh: .12, lag: .07, cap: 1.1},
+  pulso: {fa: .12, wh: 0, lag: .03, cap: 1.05}
+};
+function tecHands(hands, beat, mao) {
+  hands.forEach(a => {
+    const main = a.filter(n => n.k), at = main.filter(n => n.k === 'a').map(n => n.t);
+    let j = 0;
+    main.forEach((n, i) => {
+      const nx = main[i + 1], pv = main[i - 1], acc = n.k === 'a';
+      const nAcc = !!(nx && nx.k === 'a' && nx.t - n.t <= 4 * beat + 1e-6);
+      while (j < at.length && at[j] < n.t - 2 * beat - 1e-6) j++;
+      const near = j < at.length && at[j] <= n.t + 2 * beat + 1e-6;
+      // sem acento por perto a nota sai de meia altura e volta a ela (normal, com rebote)
+      n.st = n.k === 'g' ? 'G' : acc ? (nAcc ? 'F' : 'D') : !near ? 'N' : nAcc ? 'U' : 'T';
+      const g = Math.min(nx ? nx.t - n.t : 9, pv ? n.t - pv.t : 9);
+      let tq = mao;
+      if (!PERFIL[tq]) tq = g >= .42 ? (acc ? 'braco' : 'pulso') : g >= .15 ? (near ? 'moeller' : 'pulso') : (acc ? 'moeller' : 'dedos');
+      const P = PERFIL[tq];
+      n.tq = tq; n.fa = P.fa; n.wh = P.wh; n.lag = P.lag;
+      if (n.key === 'cross' || n.k === 'g') return;   // aro e fantasma: alturas da partitura
+      const hi = clamp(.75 + .25 * n.dyn, .8, 1.1), mid = clamp(.25 + .35 * n.dyn, .3, .7), lo = clamp(.12 + .12 * n.dyn, .18, .28);
+      n.th = Math.min(P.cap, P.flat ? (acc ? Math.min(hi, mid + .25) : mid) : acc ? hi : near ? lo : mid);
+    });
+  });
+}
+function tecKick(kick, beat, pe) {
+  const fast = i => kick[i + 1] && kick[i + 1].t - kick[i].t < Math.min(.2, beat * .55);
+  // dinâmica em volta: som baixo (mp ou menos, sem acento) com o calcanhar apoiado, normal e forte com ele levantado
+  kick.forEach((k, i) => {
+    let sum = 0, nn = 0;
+    for (let j = i; j >= 0 && kick[j].t >= k.t - 2 * beat; j--) { sum += kick[j].dyn || .95; nn++; }
+    for (let j = i + 1; j < kick.length && kick[j].t <= k.t + 2 * beat; j++) { sum += kick[j].dyn || .95; nn++; }
+    k.hd = pe === 'heeldown' ? 1 : pe === 'auto' ? (!k.acc && (k.ghost || sum / nn <= .8) ? 1 : 0) : 0;
+    k.tq = pe === 'auto' ? (k.hd ? 'heeldown' : 'heelup') : pe;
+  });
+  if (pe === 'heelup' || pe === 'heeldown') return;
+  // sequências de notas rápidas
+  for (let i = 0; i < kick.length;) {
+    let e = i; while (fast(e)) e++;
+    const run = kick.slice(i, e + 1);
+    if (run.length >= 2) {
+      if (pe === 'swivel') run.forEach((k, q) => { k.sw = q % 2 ? -1 : 1; k.hd = 0; k.tq = 'swivel'; });
+      else for (let q = 0; q + 1 < run.length; q += 2) {
+        const a = run[q], b = run[q + 1];
+        if (pe === 'heeltoe') { a.ht = 'h'; b.ht = 't'; a.hd = b.hd = 0; a.tq = b.tq = 'heeltoe'; }
+        else if (pe === 'slide' || !a.hd || !b.hd) { a.sl = 1; b.sl2 = 1; a.hd = b.hd = 0; a.tq = b.tq = 'slide'; }
+      }
+    }
+    i = e + 1;
+  }
+}
+// golpe e técnica mostrados na tela: a nota que acabou de soar (ou a próxima)
+function tecInfo(ev, tau) {
+  const one = list => { if (!list.length) return null; const {pr, nx, x} = around(list, tau); const n = !pr.virt && x < .16 ? pr : nx.virt ? null : nx; return n && n.st ? n : null; };
+  return {m: [one(ev.hands[0]), one(ev.hands[1])], k: one(ev.kick.map(k => Object.assign({st: 'K'}, k)))};
+}
 function compileTl(tl, loops) {
   const groups = new Map(), whole = tl.whole || 2, beat = whole / 4, dm = cfg.dyn || {};
   let dyn = .9;
@@ -1557,26 +1659,11 @@ function compileTl(tl, loops) {
     });
   });
   [hands[0], hands[1], kick, hat, fx].forEach(a => a.sort((x, y) => x.t - y.t));
-  // golpes do método (Lesson 7): perto de um acento da mesma mão, a nota sem acento vira toque (tap);
-  // assim o acento termina baixo (down stroke) e a nota antes dele sobe (up stroke)
-  hands.forEach(a => {
-    const at = a.filter(n => n.k === 'a').map(n => n.t);
-    if (!at.length) return;
-    let j = 0;
-    a.forEach(n => {
-      while (j < at.length && at[j] < n.t - 2 * beat - 1e-6) j++;
-      if (n.k === 'n' && n.key !== 'cross' && j < at.length && at[j] <= n.t + 2 * beat + 1e-6) n.th = clamp(.12 + .12 * n.dyn, .18, .28);
-    });
-  });
-  // pé direito: calcanhar apoiado (heel-down) no som baixo (mp ou menos, sem acento), calcanhar levantado (heel-up)
-  // no normal e no forte; duas notas rápidas seguidas no bumbo saem de um movimento só da perna, com slide
-  kick.forEach((k, i) => {
-    let sum = 0, nn = 0;
-    for (let j = i; j >= 0 && kick[j].t >= k.t - 2 * beat; j--) { sum += kick[j].dyn || .95; nn++; }
-    for (let j = i + 1; j < kick.length && kick[j].t <= k.t + 2 * beat; j++) { sum += kick[j].dyn || .95; nn++; }
-    k.hd = !k.acc && (k.ghost || sum / nn <= .8) ? 1 : 0;
-  });
-  kick.forEach((k, i) => { const nx = kick[i + 1]; if (nx && !k.sl2 && nx.t - k.t < Math.min(.2, beat * .55) && (!k.hd || !nx.hd)) { k.sl = 1; nx.sl2 = 1; k.hd = nx.hd = 0; } });
+  // motor de técnica: golpe de cada nota (full, down, tap, up), técnica da mão e técnica dos pés
+  const T = tecNow();
+  tecHands(hands, beat, T.mao);
+  tecKick(kick, beat, T.pe);
+  hat.hasP = hat.some(n => n.p);
   // em repetição, as primeiras notas do próximo giro (e as últimas do anterior) deixam a volta contínua
   if (loops) {
     const st = tl.start || 0, per = tl.total - st;
@@ -1586,7 +1673,7 @@ function compileTl(tl, loops) {
       a.unshift(...pv); a.push(...nx);
     });
   }
-  return {hands, kick, hat, fx, beat};
+  return {hands, kick, hat, fx, beat, tec: T};
 }
 // nota anterior e próxima; antes da primeira e depois da última, uma nota imaginária afastada (mão em repouso)
 function around(ev, tau) {
@@ -1612,7 +1699,7 @@ function hatOpen(ev, tau) {
 }
 // pé direito: a perna sobe (calcanhar no ar) e desce na nota; a plataforma afunda e o batedor vai à pele
 function kickState(ev, tau) {
-  if (!ev.length) return {pf: 0, lift: 0, hd: 0, bo: 0};
+  if (!ev.length) return {pf: 0, lift: 0, hd: 0, bo: 0, sw: 0};
   const {pr, nx, gap, x} = around(ev, tau), dd = Math.min(.085, gap * .45), du = Math.min(.13, gap * .45);
   let pf = x < du && !pr.virt ? 1 - ease(x / du) : 0;
   if (x > gap - dd && !nx.virt) pf = Math.max(pf, ((x - (gap - dd)) / dd) ** 2);
@@ -1622,7 +1709,15 @@ function kickState(ev, tau) {
   const ph = pr.virt ? nx.hd || 0 : pr.hd || 0, nh = nx.virt ? ph : nx.hd || 0, hd = ph + (nh - ph) * smooth((x - gap * .2) / (gap * .6));
   // slide: a bola do pé sai do meio da plataforma na 1ª nota e escorrega uns 4 cm para a frente até a 2ª; depois volta
   const bo = pr.sl && !pr.virt ? -.02 + .045 * smooth(x / Math.max(.02, gap * .9)) : pr.sl2 && !pr.virt ? .025 - .025 * smooth(x / Math.min(gap, .3)) : nx.sl && !nx.virt ? -.02 * smooth((x - (gap - Math.min(gap, .3))) / Math.min(gap, .3)) : 0;
-  return {pf, lift: Math.max(0, lift), hd, bo};
+  // heel-toe: o calcanhar desce na 1ª nota e a ponta do pé toca a 2ª, sem a perna subir entre elas
+  let h2 = hd, l2 = lift;
+  if (nx.ht === 'h' && !nx.virt) { const d = Math.min(gap, .25); h2 = Math.max(h2, .9 * smooth((x - (gap - d)) / d)); }
+  if (pr.ht === 'h' && !pr.virt) { h2 = .9 - .6 * smooth((x - gap * .45) / (gap * .55)); l2 = 0; }
+  if (pr.ht === 't' && !pr.virt) h2 = Math.min(h2 + .3 * (1 - smooth(x / Math.min(gap, .2))), 1);
+  // swivel: o pé gira para um lado e para o outro em volta da bola do pé, uma nota em cada giro
+  const sa = n => n.virt ? 0 : (n.sw || 0) * .17, sw = sa(pr) + (sa(nx) - sa(pr)) * smooth(x / Math.max(.02, gap));
+  if (pr.sw || nx.sw) l2 *= .35;
+  return {pf, lift: Math.max(0, l2), hd: h2, bo, sw};
 }
 // menor distância entre dois segmentos (baquetas)
 function segDist(p1, q1, p2, q2) {
@@ -1639,11 +1734,14 @@ function armState(list, s, tau, home, gapHat) {
   if (!list.length) return {c: home, lf: .03, lw: .28, w: 0};
   const {pr, nx, gap, x} = around(list, tau), cP = cfgC(pr), cN = cfgC(nx);
   // o antebraço acompanha a baqueta em todo golpe (um pouco no toque, bastante no acento: Moeller, o cotovelo puxa o chicote)
-  const Th = Math.min(nx.th, .12 + 4.2 * gap), lfP = Math.max(0, Th - .4) * .65 + .1 * Th, lwP = Th - lfP;
-  const lag = Math.min(.05, gap * .12), r = Math.min(gap * .42, .2 + .1 * Th), fd = Math.min(gap * .45, .11 + .06 * Th);
-  const lf = lfP * Math.min(ease(x / r), ease((gap - lag - x) / fd));
+  // a técnica da próxima nota diz quanto da altura vem do antebraço (Moeller, braço) e quanto do punho e dos dedos
+  const Th = Math.min(nx.th, .12 + 4.2 * gap), lfP = nx.fa != null ? Th * nx.fa : Math.max(0, Th - .4) * .65 + .1 * Th, lwP = Th - lfP;
+  const lag = Math.min(nx.lag != null ? nx.lag : .05, gap * (nx.lag > .06 ? .2 : .12)), r = Math.min(gap * .42, .2 + .1 * Th), fd = Math.min(gap * .45, .11 + .06 * Th);
+  // no up stroke do Moeller o antebraço já sai subindo no toque
+  const rf = pr.st === 'U' && pr.wh > .2 ? r * .55 : r;
+  const lf = lfP * Math.min(ease(x / rf), ease((gap - lag - x) / fd));
   // up stroke do Moeller: o antebraço sobe primeiro e a ponta da baqueta fica para trás, depois estala para cima
-  const wh = Th > .6 && !nx.virt ? .22 * (Th - .5) * Math.sin(Math.PI * clamp((x - r * .15) / (r * 1.2), 0, 1)) : 0;
+  const whK = nx.wh != null ? nx.wh : .22, wh = whK > 0 && Th > .45 && !nx.virt ? whK * (Th - .4) * Math.sin(Math.PI * clamp((x - r * .15) / (r * 1.2), 0, 1)) : 0;
   const lw = lwP * Math.min(ease((x - lag) / r), ease((gap - x) / fd)) - wh;
   const mv = smooth((x - gap * .12) / (gap * .55)), dist = cP.P.distanceTo(cN.P), ex = dist > .04 ? Math.min(.45, dist * 1.3) * Math.sin(Math.PI * mv) : 0;
   const dP = pr.virt ? 9 : x, dN = nx.virt ? 9 : gap - x;
@@ -1656,8 +1754,12 @@ function playState(tau, ev) {
     const a = armState(ev.hands[s], s, tau, h[s], .021 * oa), r = st.arm[s], w = smooth(a.w);
     return w >= 1 ? a : {c: lerpC(r.c, a.c, w), lf: r.lf + (a.lf - r.lf) * w, lw: r.lw + (a.lw - r.lw) * w};
   });
-  st.ak = -.16 + .13 * k.pf; st.gr = (1 - k.hd) * (.42 + .2 * k.lift); st.kup = (1 - k.hd) * .022 * k.lift; st.khd = k.hd; st.kbo = k.bo;
+  st.ak = -.16 + .13 * k.pf; st.gr = (1 - k.hd) * (.42 + .2 * k.lift); st.kup = (1 - k.hd) * .022 * k.lift; st.khd = k.hd; st.kbo = k.bo; st.ksw = k.sw || 0;
   st.ah = -.05 - .14 * oa;
+  // pé do chimbal: calcanhar levantado (padrão), apoiado, ou em balanço (heel-toe: o calcanhar desce no tempo e sobe no contratempo)
+  const ht = ev.tec ? ev.tec.hat : 'auto';
+  if (ht === 'apoiado') st.gl = 0;
+  else if (ht === 'balanco' && ev.hat.hasP) { const bt = ev.beat || .5, q = ((tau % bt) + bt) % bt / bt; st.gl = .2 * (1 - Math.cos(2 * Math.PI * q)); }
   st.yaw = yawOf(st);
   // com a direita cruzada no chimbal, a baqueta esquerda sobe por baixo dela: baixa a esquerda se as duas se encostarem
   {
@@ -1672,7 +1774,7 @@ function playState(tau, ev) {
 function mixSt(a, b, t) {
   if (t >= 1) return b;
   const o = Object.assign({}, b), l = (p, q) => p + (q - p) * t;
-  ['yaw', 'pitch', 'hy', 'hp', 'ak', 'gr', 'kup', 'khd', 'kbo', 'ah', 'gl'].forEach(k => { o[k] = l(a[k] || 0, b[k] || 0); });
+  ['yaw', 'pitch', 'hy', 'hp', 'ak', 'gr', 'kup', 'khd', 'kbo', 'ksw', 'ah', 'gl'].forEach(k => { o[k] = l(a[k] || 0, b[k] || 0); });
   o.arm = [0, 1].map(s => ({c: lerpC(a.arm[s].c, b.arm[s].c, t), lf: l(a.arm[s].lf, b.arm[s].lf), lw: l(a.arm[s].lw, b.arm[s].lw)}));
   return o;
 }
@@ -1684,6 +1786,17 @@ function flashHits(a, b, ev) {
     const p = PART[n.key]; if (!p) continue;
     p.hit = Math.max(p.hit, clamp(n.v, .2, 1.2)); p.age = 0;
   }
+}
+// letreiro dos golpes: mão esquerda, mão direita e pé direito, com a técnica de cada um
+function tecShow(tau) {
+  const box = E('b3Tec');
+  if (!TEC.ver || !LIVE.ev) { box.hidden = true; return; }
+  const I = tecInfo(LIVE.ev, tau), L = [];
+  [[1, 'Mão D'], [0, 'Mão E']].forEach(([s, nm]) => { const n = I.m[s]; if (n) L.push(`<span><b class="${n.st}">${n.st === 'G' ? 'g' : n.st}</b>${nm} · ${GOLPE[n.st]} <i>${TEC_NOME[n.tq] || ''}</i></span>`); });
+  if (I.k) L.push(`<span><b class="K">${I.k.ht === 'h' ? 'H' : I.k.ht === 't' ? 'T' : '•'}</b>Bumbo <i>${TEC_NOME[I.k.tq] || ''}</i></span>`);
+  const h = L.join('');
+  if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+  box.hidden = !L.length;
 }
 function syncPlay(on) {
   if (LIVE.on === on) return;
@@ -1702,7 +1815,8 @@ function animate(dt) {
     if (LIVE.lastTau != null && tau > LIVE.lastTau) flashHits(LIVE.lastTau, tau, LIVE.ev);
     LIVE.lastTau = tau;
     LIVE.last = playState(tau, LIVE.ev);
-  }
+    tecShow(tau);
+  } else if (!on) E('b3Tec').hidden = true;
   if (RIG) poseRig(mixSt(rest, LIVE.last || rest, smooth(LIVE.bl)));
   return true;
 }
@@ -1718,6 +1832,15 @@ function animate(dt) {
   vs.value = 'home';
   vs.onchange = () => { if (vs.value) goView(vs.value); };
   E('b3Play').onclick = () => { if (cfg.player.playing) cfg.stop(); else cfg.play(); };
+  // motor de técnica: escolhas guardadas no aparelho; mudar recompila a partitura na hora
+  [['b3Mao', TEC_MAO, 'mao'], ['b3Pe', TEC_PE, 'pe'], ['b3Hat', TEC_HAT, 'hat']].forEach(([id, L, k]) => {
+    const el = E(id);
+    L.forEach(([v, n]) => { const o = document.createElement('option'); o.value = v; o.textContent = n; el.appendChild(o); });
+    el.value = TEC[k];
+    el.onchange = () => { TEC[k] = el.value; tecSave(); LIVE.tl = null; toast(({mao: 'Mãos', pe: 'Bumbo', hat: 'Chimbal'})[k] + ': ' + (el.value === 'auto' ? 'automático (segue a lição)' : L.find(x => x[0] === el.value)[1])); };
+  });
+  E('b3Ver').setAttribute('aria-pressed', TEC.ver);
+  E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; };
   E('b3Spin').onclick = () => setSpin(!S.spin);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
   E('b3Close').onclick = () => hide();
