@@ -1835,8 +1835,11 @@ function compileTl(tl, loops) {
     }
   }
   const G = [...groups.values()].sort((a, b) => a.t - b.t);
-  // as mãos são escolhidas como no kit inteiro (mesmo com o foco numa peça): a direita no prato, a esquerda na caixa
-  const ost = G.filter(g => g.h.some(n => isCym(n.key) && CT[n.key])).length >= Math.max(1, G.length) * .3;
+  // mãos: a manulação escrita manda sempre (D direita, E esquerda), também nos acordes, onde a letra vale para o prato
+  // (ou a nota de cima) e a outra mão toca a outra nota. Sem letra: prato com a direita; tambor que cai perto de um prato
+  // tocado pela direita vai para a esquerda; o resto alterna a partir da última mão, começando pela direita
+  const cymT = G.filter(g => g.h.some(n => isCym(n.key) && CT[n.key] && n.stk !== 'L')).map(g => g.t);
+  const rightBusy = t => cymT.some(x => Math.abs(x - t) > 1e-6 && Math.abs(x - t) < beat * .5 - 1e-6);
   const hands = [[], []], kick = [], hat = [], cb = [], fx = [], hatShown = !!(PART['estante-chimbal'] && PART['estante-chimbal'].obj.visible);
   let lastT = -9, lastH = 0;
   G.forEach(g => {
@@ -1850,11 +1853,13 @@ function compileTl(tl, loops) {
     let asg;
     if (hs.length === 2) {
       hs.sort((a, b) => (isCym(a.key) ? 0 : 1) - (isCym(b.key) ? 0 : 1) || CT[a.key][1].P.x - CT[b.key][1].P.x);
-      asg = [[hs[0], 1], [hs[1], 0]];
+      const top = hs[0].stk === 'L' ? 0 : 1;
+      asg = [[hs[0], top], [hs[1], 1 - top]]; lastT = -9;
     } else {
       const n = hs[0];
-      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : n.key === 'cross' || n.key === 'tamborim' ? 0 : isCym(n.key) ? 1 : ost ? 0 : g.t - lastT <= beat * .6 ? 1 - lastH : 1;
-      asg = [[n, s]]; lastT = g.t; lastH = s;
+      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : n.key === 'cross' || n.key === 'tamborim' ? 0 : isCym(n.key) ? 1 : rightBusy(g.t) ? 0 : g.t - lastT <= beat * .6 + 1e-6 ? 1 - lastH : 1;
+      asg = [[n, s]];
+      if (n.stk === 'R' || n.stk === 'L' || !isCym(n.key)) { lastT = g.t; lastH = s; }   // o prato sem letra não entra na alternância
     }
     asg.filter(([n]) => shown(n.key)).forEach(([n, s]) => {
       // alturas do método: acento parte do alto (golpe para baixo), nota normal de altura média,
