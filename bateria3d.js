@@ -972,6 +972,14 @@ const HY = .32, hatHeel = (r, y) => V(HAT.x - r * Math.sin(HY), y, HAT.z - r * M
 const PED = {k: {o: V(KX, .028, -.562)}, h: {o: hatHeel(.325, .026)}};
 const boardDir = a => V(0, -Math.sin(a), Math.cos(a)), boardUp = a => V(0, Math.cos(a), Math.sin(a));
 const hatDir = a => boardDir(a).applyAxisAngle(Y_, HY), hatUp = a => boardUp(a).applyAxisAngle(Y_, HY);
+// pedal do cowbell à esquerda do pedal do chimbal, um pouco virado para fora, com o cowbell em pé na frente
+const CBY = .22, CBO = V(.74, .026, -.6);
+const cbDir = a => boardDir(a).applyAxisAngle(Y_, CBY), cbUp = a => boardUp(a).applyAxisAngle(Y_, CBY);
+function cbFootPose(a, gam) {
+  const s = cbDir(a + gam), n = cbUp(a + gam);
+  const B = CBO.clone().addScaledVector(cbDir(a), .165).addScaledVector(cbUp(a), .009);
+  return {A: B.addScaledVector(s, -.14).addScaledVector(n, .082), f: s, u: n};
+}
 // pé direito no bumbo: calcanhar levantado (heel-up, a bola do pé na plataforma e a perna dá o peso) ou apoiado
 // (heel-down, o pé inteiro na plataforma e só o tornozelo trabalha); no slide a bola do pé escorrega para a frente
 // na plataforma entre as duas notas. Pé esquerdo no chimbal com o calcanhar apoiado
@@ -1013,6 +1021,10 @@ function solvePose(st) {
     return a;
   });
   const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, st.ak, st.gr, st.floorK, st.kup, st.khd || 0, st.kbo || 0)];
+  if (st.lc > 0) {   // o pé esquerdo vai para o pedal do cowbell (sobe um pouco no caminho)
+    const H = feet[0], Cb = cbFootPose(st.ac == null ? -.12 : st.ac, .31), t = st.lc;
+    feet[0] = {A: H.A.clone().lerp(Cb.A, t).add(V(0, .05 * Math.sin(Math.PI * t), 0)), f: H.f.clone().lerp(Cb.f, t).normalize(), u: H.u.clone().lerp(Cb.u, t).normalize()};
+  }
   if (st.ksw) { const F = feet[1], B = F.A.clone().addScaledVector(F.f, .14).addScaledVector(F.u, -.082), q = qAx(Y_, st.ksw);
     F.A = B.clone().add(F.A.clone().sub(B).applyQuaternion(q)); F.f = F.f.clone().applyQuaternion(q); F.u = F.u.clone().applyQuaternion(q); }
   const legs = [0, 1].map(s => {
@@ -1063,7 +1075,7 @@ function shoeGeo() {
     if (y > -.04 && y < -.005 && z > .01 && z < .13 && Math.abs(x) < .02) { const k = (Math.sin(z * 260) > .3 ? .55 : .35); CO[i] = CO[i + 1] = CO[i + 2] = k; }
   });
 }
-let RIG = null, DECOR = null;
+let RIG = null, DECOR = null, PEDCB = null;
 function drummer(st) {
   const g = new THREE.Group(), T = [];
   const P0 = solvePose(st), Mx = P0.Mx, tp = P0.tp;
@@ -1141,6 +1153,7 @@ function drummer(st) {
   // pés: tênis presos ao osso do pé
   [11, 14].forEach(b => mesh(SHOE, M.shoe, bones[b]));
   RIG = {g, bones, body, P: P0, bands};
+  if (PEDCB) { RIG.cbb = PEDCB.cbb; RIG.cbBt = PEDCB.bt; }
   return g;
 }
 // pontos de toque de cada peça para cada mão [esquerda, direita]: ponta da baqueta, direção da baqueta e da mão
@@ -1192,9 +1205,11 @@ function contacts() {
       return {P, d0, h0, roll: .12};
     });
     if (p.key === 'conducao') out.cupula = [0, 1].map(s => mk(at(s, R * .12, 0, .03), n, s, .2, .25, [.2, .35], .48));
+    if (p.pedal) return;
     if (p.kind === 'bell') { out[p.key] = [0, 1].map(s => mk(C.clone(), n, s, .15, .25, [.2, .1], .48)); return; }
     out[p.key] = [0, 1].map(s => p.kind === 'drum' ? mk(at(s, -R * .06, .034, .003), n, s, .26, .15, fl ? [.42, .42] : [.6, .15], fl ? .5 : DEV)
       : p.kind === 'hat' ? mk(at(s, R * .58, 0, .013), n, s, .16, .3, [.5, -.05], .48)
+      : p.key === 'remoto' ? mk(at(s, R * .6, 0, .013), n, s, .16, .3, [.2, .15], .48)
       : mk(at(s, R * (p.key === 'conducao' ? .55 : .86), 0, .009), n, s, p.key === 'conducao' ? .14 : .06, .25, p.key === 'conducao' ? [.2, .35] : [.2, .15], .48));
   });
   return out;
@@ -1210,7 +1225,7 @@ function yawOf(st) {
 }
 function restSt(h) {
   h = h || homes();
-  const st = {yaw: 0, pitch: 0, hy: 0, hp: 0, arm: [{c: h[0], lf: .03, lw: .3}, {c: h[1], lf: .03, lw: .3}], ak: -.16, gr: .42, kup: 0, khd: 0, kbo: 0, ah: -.05, gl: .31,
+  const st = {yaw: 0, pitch: 0, hy: 0, hp: 0, arm: [{c: h[0], lf: .03, lw: .3}, {c: h[1], lf: .03, lw: .3}], ak: -.16, gr: .42, kup: 0, khd: 0, kbo: 0, ah: -.05, gl: .31, lc: 0, ac: -.12,
     floorK: !!(PART.pedal && !PART.pedal.obj.visible), floorH: !!(PART['estante-chimbal'] && !PART['estante-chimbal'].obj.visible)};
   st.yaw = yawOf(st); st.hy = .35 * st.yaw;
   return st;
@@ -1222,6 +1237,7 @@ function poseRig(st) {
   P.Mx.forEach((mx, i) => { const b = RIG.bones[i]; b.matrix.copy(mx); b.matrixWorldNeedsUpdate = true; });
   if (RIG.kb) RIG.kb.rotation.x = st.ak;
   if (RIG.hb) RIG.hb.rotation.x = st.ah;
+  if (RIG.cbb) { RIG.cbb.rotation.x = st.ac == null ? -.12 : st.ac; RIG.cbBt.rotation.x = -.4 + .75 * clamp(((st.ac == null ? -.12 : st.ac) + .12) / .1, 0, 1); }
   if (RIG.beater) RIG.beater.rotation.x = -.35 + .62 * clamp((st.ak + .16) / .13, 0, 1);
   const hh = PART.chimbal;
   if (hh) hh.hiG.position.y = hh.hy + .026 * clamp((-.05 - st.ah) / .14, 0, 1);
@@ -1348,6 +1364,54 @@ function build() {
   rod(cl.clone().add(V(0, .015, 0)), ce, .0055, M.chrome, cbG);
   add('cowbell', 'Cowbell', 'cowbell', cbG, [-.15, .3, -.2], 'cowbell', 'bell', {c: bellG});
 
+  // Chimbal remoto 13" (cabo) do lado direito, embaixo da condução: par fechado na trava, estante sem pedal e o cabo
+  // saindo do tubo e correndo pelo chão
+  {
+    const RH = V(-.64, .8, -.1), rg = new THREE.Group(); rg.position.copy(RH); rg.rotation.set(-.12, 0, -.08);
+    const lo = cymbal(.165, .046, .016); lo.rotation.x = Math.PI; lo.position.y = -.012; rg.add(lo);
+    const hi = cymbal(.165, .046, .016); hi.position.y = -.0045; rg.add(hi);
+    cyl(.015, .012, M.felt, hi.userData.c, V(0, .024, 0)); cyl(.011, .02, M.dark, hi.userData.c, V(0, .04, 0), false);
+    add('remoto', 'Chimbal remoto 13"', 'pratos', rg, [-.35, .3, .1], 'hiHatRemote', 'cym', {c: hi.userData.c, R: .165, amp: .25});
+    const rs = new THREE.Group(), bx = RH.x - .02, bz = RH.z - .05;
+    tripod(rs, bx, bz, .28, .2, [30, 150, 270]);
+    rod(V(bx, .27, bz), V(bx, .55, bz), .0135, M.chrome, rs);
+    cyl(.02, .034, M.chrome, rs, V(bx, .55, bz)); wing(rs, V(bx + .02, .55, bz), V(1, 0, 0));
+    rod(V(bx, .55, bz), RH.clone().add(V(0, -.05, 0)), .011, M.chrome, rs);
+    rod(RH.clone().add(V(0, -.05, 0)), RH.clone().add(V(0, .06, 0)), .004, M.chrome, rs);
+    cyl(.016, .03, M.dark, rs, V(bx, .45, bz));   // caixa do cabo
+    const cab = new THREE.CatmullRomCurve3([V(bx, .45, bz), V(bx + .06, .3, bz - .04), V(bx + .1, .03, bz - .12), V(bx + .3, .012, bz - .35), V(bx + .55, .012, bz - .55), V(.2, .012, -.95)]);
+    mesh(new THREE.TubeGeometry(cab, 40, .0055, 6, false), M.dark, rs, false);
+    add('remoto-estante', 'Estante do remoto', 'ferragens', rs, [-.35, 0, .1]);
+  }
+  // Pedal de cowbell no pé esquerdo, à esquerda do chimbal: base, plataforma, batedor e um cowbell em pé num suporte em L
+  {
+    const cp = new THREE.Group(), cbb = new THREE.Group();
+    const at = (f, u, sd) => CBO.clone().addScaledVector(cbDir(0), f).addScaledVector(V(Math.cos(CBY), 0, -Math.sin(CBY)), sd || 0).add(V(0, u, 0));
+    box(.11, .008, .32, M.dark, cp, at(.13, -.022)).rotation.y = CBY;
+    box(.08, .014, .06, M.dark, cp, at(-.01, -.011)).rotation.y = CBY;
+    cbb.position.copy(CBO); cbb.rotation.order = 'YXZ'; cbb.rotation.y = CBY; cbb.rotation.x = -.12; cp.add(cbb);
+    box(.075, .011, .24, M.alu, cbb, V(0, .006, .12)); box(.06, .003, .08, M.rubber, cbb, V(0, .013, .16), false);
+    const P0 = at(.27, .0), Pt = at(.27, .17);
+    [-1, 1].forEach(k => rod(at(.27, -.02, k * .05), at(.27, .17, k * .05), .007, M.chrome, cp));
+    rod(at(.27, .16, -.06), at(.27, .16, .06), .005, M.chrome, cp);
+    cyl(.02, .016, M.dark, cp, at(.27, .16, .03)).rotation.set(0, CBY, Math.PI / 2);
+    rod(at(.27, .14, .03), at(.24, .05, .03), .004, M.dark, cp);
+    const bt = new THREE.Group(); bt.position.copy(Pt.clone().add(V(0, -.01, 0))); bt.rotation.order = 'YXZ'; bt.rotation.y = CBY; bt.rotation.x = -.4; cp.add(bt);
+    rod(V(0, 0, 0), V(0, .13, 0), .0035, M.chrome, bt);
+    const bh = mesh(new THREE.CylinderGeometry(.018, .018, .035, Q.s * 2), M.beater, bt); bh.position.y = .135; bh.rotation.z = Math.PI / 2;
+    // suporte em L: haste saindo da frente da base, braço para cima e braçadeira segurando o cowbell em pé
+    const L0 = at(.33, -.02), L1 = at(.42, -.02), L2 = at(.42, .2);
+    rod(L0, L1, .007, M.dark, cp); rod(L1, L2, .007, M.dark, cp); box(.03, .03, .03, M.dark, cp, L1);
+    wing(cp, L2.clone().add(V(0, -.04, 0)), V(Math.cos(CBY), 0, -Math.sin(CBY)));
+    const bellG = new THREE.Group(); bellG.position.copy(at(.385, .27)); bellG.rotation.y = CBY; cp.add(bellG);
+    const sg = new THREE.Group(); sg.scale.set(1.25, 1, .78); bellG.add(sg);
+    mesh(new THREE.CylinderGeometry(.05, .028, .17, 4, 1, true), M.cowbell, sg).rotation.y = Math.PI / 4;
+    box(.04, .004, .04, M.cowbell, sg, V(0, -.085, 0));
+    rod(L2, at(.385, .2), .006, M.chrome, cp);
+    const cbP = add('cowbell-pe', 'Cowbell do pé', 'cowbell', cp, [.25, 0, -.1], 'cowbellFoot', 'bell', {c: bellG});
+    cbP.pedal = 1;
+    PEDCB = {cbb, bt};
+  }
   // Caixa 14" x 5,5" com esteira por baixo
   const sn = drum(.356, .14, {lugs: 10, bot: M.snareBot, wires: true});
   box(.03, .07, .022, M.chrome, sn.userData.body, V(-.07, 0, -.192), false);
@@ -1412,7 +1476,7 @@ function build() {
   // Pratos de ataque e de condução em estantes girafa
   [['ataque1', 'Ataque 16"', .203, .055, .022, V(.4, 1.2, .02), [-.3, 0, .2], 'crash', V(.62, 0, .26), [60, 180, 300], [.3, .35, .3]],
    ['ataque2', 'Ataque 18"', .229, .06, .024, V(-.46, 1.28, .14), [-.3, 0, -.18], 'crash2', V(-.7, 0, .4), [60, 180, 300], [-.3, .35, .3]],
-   ['conducao', 'Condução 20"', .254, .075, .03, V(-.72, .98, -.26), [-.2, 0, -.14], 'ride', V(-1, 0, -.06), [0, 120, 240], [-.4, .35, -.1]],
+   ['conducao', 'Condução 20"', .254, .075, .03, V(-.74, 1.03, -.28), [-.2, 0, -.14], 'ride', V(-1, 0, -.06), [0, 120, 240], [-.4, .35, -.1]],
    ['ataque3', 'Ataque 17"', .216, .057, .023, V(.84, 1.32, -.16), [-.28, 0, .3], 'crash3', V(1.08, 0, -.04), [60, 180, 300], [.4, .35, 0]],
    ['china', 'China 18"', .229, .065, .028, V(-1.02, 1.25, -.55), [-.35, 0, -.22], 'china', V(-1.25, 0, -.85), [60, 180, 300], [-.35, .4, -.2]]
   ].forEach(([k, name, R, bR, bH, pos, tilt, snd, base, angs, ex]) => {
@@ -1454,14 +1518,14 @@ function hits(dt) {
       if (p.beater && !LIVE.bl) p.beater.rotation.x = -.35 + .62 * p.hit;
     } else if (p.kind === 'cym') {
       p.hit *= Math.exp(-dt * 1.6);
-      p.c.rotation.x = .14 * p.hit * Math.sin(p.age * 20);
-      p.c.rotation.z = .07 * p.hit * Math.cos(p.age * 15);
+      p.c.rotation.x = .14 * (p.amp || 1) * p.hit * Math.sin(p.age * 20);
+      p.c.rotation.z = .07 * (p.amp || 1) * p.hit * Math.cos(p.age * 15);
     } else if (p.kind === 'bell') {
       p.hit *= Math.exp(-dt * 7);
       p.c.rotation.x = .1 * p.hit * Math.sin(p.age * 38);
     } else if (p.kind === 'hat') {
       p.hit *= Math.exp(-dt * 8);
-      if (!LIVE.bl) p.hiG.position.y = p.hy - .012 * Math.min(1, p.hit * 1.6);
+      if (!LIVE.bl) p.hiG.position.y = p.hy - .0015 * Math.min(1, p.hit * 1.6);
       p.c.rotation.x = .05 * p.hit * Math.sin(p.age * 30);
     }
     if (p.hit < .003) {
@@ -1502,7 +1566,7 @@ function toast(t) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 900);
 }
 const SNDI = {bumbo: 'bass', caixa: 'snare', tom1: 'tom1', tom2: 'tom2', surdo1: 'floorTom', surdo2: 'floorTom2', chimbal: 'hiHat', conducao: 'ride',
-  ataque1: 'crash', ataque2: 'crash', ataque3: 'crash', splash: 'splash', china: 'china', cowbell: 'cowbell'};
+  ataque1: 'crash', ataque2: 'crash', ataque3: 'crash', splash: 'splash', china: 'china', cowbell: 'cowbell', remoto: 'hiHatRemote', 'cowbell-pe': 'cowbellFoot'};
 function strike(p) {
   p.hit = 1; p.age = 0;
   if (cfg.preview && SNDI[p.key]) { try { cfg.preview(SNDI[p.key]); } catch (e) {} }
@@ -1575,7 +1639,7 @@ const FOCUS = [
   {k: 'chimbal', n: 'Só o chimbal (mão e pé)', parts: ['chimbal', 'estante-chimbal'], cam: [40, 1.12, 1.6]},
   {k: 'caixa-chimbal', n: 'Caixa e chimbal', parts: ['caixa', 'estante-caixa', 'chimbal', 'estante-chimbal'], cam: [24, .98, 1.25]},
   {k: 'bumbo', n: 'Só o bumbo (pé)', parts: ['bumbo', 'pedal'], cam: [72, 1.3, 1.75], foot: 1},
-  {k: 'pes', n: 'Bumbo e chimbal (pés)', parts: ['bumbo', 'pedal', 'chimbal', 'estante-chimbal'], cam: [50, 1.32, 1.9], foot: 1},
+  {k: 'pes', n: 'Bumbo e chimbal (pés)', parts: ['bumbo', 'pedal', 'chimbal', 'estante-chimbal', 'cowbell-pe'], cam: [50, 1.32, 1.9], foot: 1},
   {k: 'conducao', n: 'Só a condução', parts: ['conducao', 'conducao-estante'], cam: [-28, 1, 1.75]},
   {k: 'tons', n: 'Só os tons', parts: ['tom1', 'tom2', 'suporte', 'bumbo', 'pedal'], cam: [8, 1.02, 1.8]},
   {k: 'surdos', n: 'Só os surdos', parts: ['surdo1', 'surdo2'], cam: [-42, 1, 1.8]}
@@ -1608,9 +1672,9 @@ function focusCam(hands) {
 const LIVE = {bl: 0, last: null, tl: null, ev: null, lastTau: null, on: null};
 const ease = q => q <= 0 ? 0 : q >= 1 ? 1 : q * (2 - q), smooth = q => q <= 0 ? 0 : q >= 1 ? 1 : q * q * (3 - 2 * q);
 const PIECE = {hiHat: 'chimbal', hiHatOpen: 'chimbal', hiHatHalf: 'chimbal', ride: 'conducao', rideBell: 'cupula', crash: 'ataque1', splash: 'splash', china: 'china',
-  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
+  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', hiHatRemote: 'remoto', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
   floorTom: 'surdo1', floorTom2: 'surdo2'};
-const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'splash' || k === 'china' || k === 'cowbell';
+const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'splash' || k === 'china' || k === 'cowbell' || k === 'remoto';
 const partOf = key => key === 'cupula' ? 'conducao' : key === 'cross' ? 'caixa' : key;
 const shown = key => { const k = partOf(key); return !!(PART[k] && PART[k].obj.visible && CT[key]); };
 /* ---------- motor de técnica ----------
@@ -1718,11 +1782,12 @@ function compileTl(tl, loops) {
   const G = [...groups.values()].sort((a, b) => a.t - b.t);
   // as mãos são escolhidas como no kit inteiro (mesmo com o foco numa peça): a direita no prato, a esquerda na caixa
   const ost = G.filter(g => g.h.some(n => isCym(n.key) && CT[n.key])).length >= Math.max(1, G.length) * .3;
-  const hands = [[], []], kick = [], hat = [], fx = [], hatShown = !!(PART['estante-chimbal'] && PART['estante-chimbal'].obj.visible);
+  const hands = [[], []], kick = [], hat = [], cb = [], fx = [], hatShown = !!(PART['estante-chimbal'] && PART['estante-chimbal'].obj.visible);
   let lastT = -9, lastH = 0;
   G.forEach(g => {
     g.f.forEach(n => {
       if (n.inst === 'bass') { if (shown('bumbo') || (PART.bumbo && PART.bumbo.obj.visible)) { kick.push({t: g.t, v: n.vel, dyn: n.ghost ? .5 : n.dyn, acc: n.acc, ghost: n.ghost}); fx.push({t: g.t, key: 'bumbo', v: n.vel}); } }
+      else if (n.inst === 'cowbellFoot') { if (PART['cowbell-pe'] && PART['cowbell-pe'].obj.visible) { cb.push({t: g.t, v: n.vel}); fx.push({t: g.t, key: 'cowbell-pe', v: n.vel}); } }
       else if (hatShown) { hat.push({t: g.t, lv: 0, p: 1}); fx.push({t: g.t, key: 'chimbal', v: .35}); }
     });
     const hs = g.h.filter(n => CT[n.key]).sort((a, b) => (shown(b.key) ? 1 : 0) - (shown(a.key) ? 1 : 0)).slice(0, 2);
@@ -1754,7 +1819,9 @@ function compileTl(tl, loops) {
       }
     });
   });
-  [hands[0], hands[1], kick, hat, fx].forEach(a => a.sort((x, y) => x.t - y.t));
+  [hands[0], hands[1], kick, hat, cb, fx].forEach(a => a.sort((x, y) => x.t - y.t));
+  // pé esquerdo: em qual pedal ele está em cada nota (0 chimbal, 1 cowbell)
+  const lf = hat.filter(n => n.p).map(n => ({t: n.t, w: 0})).concat(cb.map(n => ({t: n.t, w: 1}))).sort((a, b) => a.t - b.t);
   // motor de técnica: golpe de cada nota (full, down, tap, up), técnica da mão e técnica dos pés
   const T = tecNow();
   tecHands(hands, beat, T.mao);
@@ -1763,13 +1830,13 @@ function compileTl(tl, loops) {
   // em repetição, as primeiras notas do próximo giro (e as últimas do anterior) deixam a volta contínua
   if (loops) {
     const st = tl.start || 0, per = tl.total - st;
-    if (per > .2) [hands[0], hands[1], kick, hat].forEach(a => {
+    if (per > .2) [hands[0], hands[1], kick, hat, cb, lf].forEach(a => {
       const nx = a.filter(n => n.t >= st - 1e-6).slice(0, 4).map(n => Object.assign({}, n, {t: n.t + per}));
       const pv = st < 1e-6 ? a.slice(-4).map(n => Object.assign({}, n, {t: n.t - per})) : [];
       a.unshift(...pv); a.push(...nx);
     });
   }
-  return {hands, kick, hat, fx, beat, tec: T};
+  return {hands, kick, hat, cb, lf, fx, beat, tec: T};
 }
 // nota anterior e próxima; antes da primeira e depois da última, uma nota imaginária afastada (mão em repouso)
 function around(ev, tau) {
@@ -1852,6 +1919,14 @@ function playState(tau, ev) {
   });
   st.ak = -.16 + .13 * k.pf; st.gr = (1 - k.hd) * (.42 + .2 * k.lift); st.kup = (1 - k.hd) * .022 * k.lift; st.khd = k.hd; st.kbo = k.bo; st.ksw = k.sw || 0;
   st.ah = -.05 - .14 * oa;
+  if (ev.cb && ev.cb.length) {
+    const c = kickState(ev.cb, tau);
+    st.ac = -.12 + .1 * c.pf;
+    let lc = 1;
+    if (ev.lf.length) { const {pr, nx, gap, x} = around(ev.lf, tau), a = pr.virt ? nx.w : pr.w, b = nx.virt ? a : nx.w; lc = a === b ? a : a + (b - a) * smooth((x - gap * .25) / Math.max(.08, gap * .45)); }
+    st.lc = lc;
+    if (lc > 0) st.ah = -.05 + (st.ah + .05) * (1 - lc);
+  }
   // pé do chimbal: calcanhar levantado (padrão), apoiado, ou em balanço (heel-toe: o calcanhar desce no tempo e sobe no contratempo)
   const ht = ev.tec ? ev.tec.hat : 'auto';
   if (ht === 'apoiado') st.gl = 0;
@@ -1870,7 +1945,7 @@ function playState(tau, ev) {
 function mixSt(a, b, t) {
   if (t >= 1) return b;
   const o = Object.assign({}, b), l = (p, q) => p + (q - p) * t;
-  ['yaw', 'pitch', 'hy', 'hp', 'ak', 'gr', 'kup', 'khd', 'kbo', 'ksw', 'ah', 'gl'].forEach(k => { o[k] = l(a[k] || 0, b[k] || 0); });
+  ['yaw', 'pitch', 'hy', 'hp', 'ak', 'gr', 'kup', 'khd', 'kbo', 'ksw', 'ah', 'gl', 'lc', 'ac'].forEach(k => { o[k] = l(a[k] || 0, b[k] || 0); });
   o.arm = [0, 1].map(s => ({c: lerpC(a.arm[s].c, b.arm[s].c, t), lf: l(a.arm[s].lf, b.arm[s].lf), lw: l(a.arm[s].lw, b.arm[s].lw)}));
   return o;
 }
@@ -2025,7 +2100,7 @@ const SHOT = {
   maos: [150, .62, 1.35, 'hands', 8], maosE: [100, .8, 1.5, 'hands', -6], maosD: [-80, .8, 1.5, 'hands', 6], maosF: [20, .42, 1.75, 'hands', -6],
   pes: [50, 1.32, 1.9, 'feet', 6]
 };
-const WH3 = Object.assign({}, PIECE, {crossStick: 'caixa', bass: 'bumbo', hiHatPedal: 'pedal-chimbal'});
+const WH3 = Object.assign({}, PIECE, {crossStick: 'caixa', bass: 'bumbo', hiHatPedal: 'pedal-chimbal', cowbellFoot: 'cowbell-pe'});
 function shotList(mode, f, feet, view) {
   if (mode === 'view' && view) return [{p: V(view.p[0], view.p[1], view.p[2]), t: V(view.t[0], view.t[1], view.t[2])}];
   const ang = mode && mode.startsWith('ang:') ? SHOT[mode.slice(4)] : null;
