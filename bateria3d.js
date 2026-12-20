@@ -1056,7 +1056,10 @@ function elbowAt(Sh, W0, m) {
 // a direita e para cima e a baqueta cruzando mais para a direita e mais deitada; o golpe vem da rotação do antebraço
 // (como girar uma maçaneta) em vez de o punho dobrar para cima. tw: 0 paralela, 1 tradicional (no meio: trocando)
 function tradC(c, tw) {
-  const a = -.5 * tw, d0 = c.d0.clone().applyAxisAngle(Y_, a), h0 = c.h0.clone().applyAxisAngle(Y_, a);
+  const a = -.3 * tw, d0 = c.d0.clone().applyAxisAngle(Y_, a), h0 = c.h0.clone().applyAxisAngle(Y_, a);
+  // a ponta desce mais (a baqueta fica mais inclinada, com a ponta de trás mais alta, como na foto de frente)
+  const ax = new THREE.Vector3().crossVectors(d0, Y_).normalize();
+  d0.applyAxisAngle(ax, -.18 * tw); h0.applyAxisAngle(ax, -.18 * tw);
   return {P: c.P, d0, h0, roll: c.roll + 2.85 * tw};
 }
 function armPose(side, Sh, c, lf, lw, fwd, el) {
@@ -1079,12 +1082,12 @@ function armPose(side, Sh, c, lf, lw, fwd, el) {
     let sg = 1; if (d.clone().applyAxisAngle(fa, lw).y < d.clone().applyAxisAngle(fa, -lw).y) sg = -1;
     const k = .85 * tw, dB = d.clone().applyAxisAngle(fa, sg * lw * 1.15), hB = hd.clone().applyAxisAngle(fa, sg * lw * 1.15);
     d.copy(dA.multiplyScalar(1 - k).addScaledVector(dB, k).normalize()); hd.copy(hA.multiplyScalar(1 - k).addScaledVector(hB, k).normalize());
-    roll += .5 * k * lw;
+    roll -= 1.1 * k * lw;   // a palma começa virada para dentro no alto e termina virada para cima na nota
   } else { d.applyAxisAngle(aw, lw); hd.applyAxisAngle(aw, lw * .92); }
   const u = gripUp(d, m, roll);
   const H = W.clone().addScaledVector(hd, BD.Lh).addScaledVector(u, -BD.Go);
   const x = new THREE.Vector3().crossVectors(u, d);
-  return {S: Sh, E, W, H, f: d, u, x, ne, tip: H.clone().addScaledVector(d, BD.Ls)};
+  return {S: Sh, E, W, H, f: d, u, x, ne, tw, tip: H.clone().addScaledVector(d, BD.Ls)};
 }
 // pedais: plataforma com pivô no calcanhar; ângulo negativo levanta a ponta
 // o pedal do chimbal gira em volta da haste, com o calcanhar virado para o banco (pé esquerdo mais para a direita)
@@ -1144,6 +1147,7 @@ function solvePose(st) {
     Mx[b] = frameM(a.S, a.E.clone().sub(a.S), a.ne);
     Mx[b + 1] = frameM(a.E, a.W.clone().sub(a.E), a.ne.clone().multiplyScalar(.5).add(a.u));
     Mx[b + 2] = new THREE.Matrix4().makeBasis(a.x, a.u, a.f).setPosition(a.H);
+    if (!s && RIG && RIG.fing) { const t = a.tw > .5; RIG.fing[0].visible = !t; RIG.fing[1].visible = t; }
     return a;
   });
   const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, st.ak, st.gr, st.floorK, st.kup, st.khd || 0, st.kbo || 0)];
@@ -1169,8 +1173,27 @@ function solvePose(st) {
   return {Mx, arms, legs, qc, tp};
 }
 // dedos e polegar em volta da baqueta, no espaço da mão (x para fora, y dorso, z ao longo da baqueta)
+// pegada tradicional (mão esquerda com a palma para cima; no espaço da mão o y do dorso aponta para baixo):
+// baqueta na dobra entre o polegar e o indicador, apoiada no anelar (a ponte, por baixo da baqueta), médio e
+// indicador curvados por cima, mindinho recolhido e o polegar deitado por cima encostando no indicador
+function fingersTrad(hg, m) {
+  const Pp = (a, b, c) => V(a * m, b, c), g = new THREE.Group(); hg.add(g);
+  const F = [[[.033, .016, .03], [.024, -.014, .046], [.002, -.02, .052], .0092],
+    [[.033, .016, .01], [.026, -.017, .02], [.004, -.022, .024], .0096],
+    [[.033, .016, -.01], [.016, .024, -.004], [-.01, .018, .002], .009],
+    [[.03, .014, -.028], [.024, .032, -.03], [.01, .03, -.022], .0077]];
+  F.forEach(([k, mi, tp, fr]) => {
+    const K = Pp(...k), Mi = Pp(...mi), Tp = Pp(...tp);
+    ball(K, fr * 1.08, M.skin, g, false); rod(K, Mi, fr, M.skin, g, fr * .95); ball(Mi, fr * .96, M.skin, g, false);
+    rod(Mi, Tp, fr * .95, M.skin, g, fr * .85); ball(Tp, fr * .88, M.skin, g, false);
+  });
+  const t0 = Pp(-.014, .014, -.026), t1 = Pp(-.013, -.011, .004), t2 = Pp(-.004, -.016, .034);
+  rod(t0, t1, .0108, M.skin, g, .0096); ball(t1, .0096, M.skin, g, false);
+  rod(t1, t2, .0096, M.skin, g, .0083); ball(t2, .0086, M.skin, g, false);
+  return g;
+}
 function fingers(hg, m) {
-  const Pp = (a, b, c) => V(a * m, b, c);
+  const Pp = (a, b, c) => V(a * m, b, c), hg0 = hg; hg = new THREE.Group(); hg0.add(hg);
   [[.03, .0092], [.01, .0096], [-.01, .009], [-.028, .0077]].forEach(([z, fr], k) => {
     const K = Pp(.033, .016, z), Mi = Pp(.03, -.012, z + .003), Tp = Pp(.007, -.017, z + .004);
     ball(K, fr * 1.08, M.skin, hg, false);
@@ -1183,6 +1206,7 @@ function fingers(hg, m) {
   const t0 = Pp(-.012, .02, -.024), t1 = Pp(-.016, .014, .012), t2 = Pp(-.012, .01, .038);
   rod(t0, t1, .0108, M.skin, hg, .0096); ball(t1, .0096, M.skin, hg, false);
   rod(t1, t2, .0096, M.skin, hg, .0083); ball(t2, .0086, M.skin, hg, false);
+  return hg;
 }
 // baqueta 5A de nogueira: corpo, ombro afinando e ponta oval
 function stickGeo() {
@@ -1276,8 +1300,10 @@ function drummer(st) {
   HG.shells.forEach(([sg, sm], i) => { if (S.hi || i % 2) { const s = new THREE.Mesh(sg, sm); s.receiveShadow = true; hd.add(s); } });
   // mãos: dedos e baqueta presos ao osso da mão
   const bands = [];
+  const fing = [];
   [5, 8].forEach((b, s) => {
-    fingers(bones[b], s ? -1 : 1);
+    fing.push(fingers(bones[b], s ? -1 : 1));
+    if (!s) { const ft = fingersTrad(bones[b], 1); ft.visible = false; fing.push(ft); }
     mesh(STICK, M.stick, bones[b]);
     // faixa colorida perto da ponta: vermelha na baqueta da mão direita, azul na da esquerda (liga com Golpes)
     const bd = mesh(new THREE.CylinderGeometry(.0079, .0079, .045, Q.s * 2), new THREE.MeshStandardMaterial({color: C(s ? 0xe0452c : 0x2f7fe0), roughness: .45}), bones[b], false);
@@ -1285,7 +1311,7 @@ function drummer(st) {
   });
   // pés: tênis presos ao osso do pé
   [11, 14].forEach(b => mesh(SHOE, M.shoe, bones[b]));
-  RIG = {g, bones, body, P: P0, bands};
+  RIG = {g, bones, body, P: P0, bands, fing};
   if (PEDCB) { RIG.cbb = PEDCB.cbb; RIG.cbBt = PEDCB.bt; }
   return g;
 }
