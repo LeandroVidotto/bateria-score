@@ -704,77 +704,96 @@ function cymbal(R, bR, bH, nut) {
 }
 // parafuso de aperto em T, cromado: haste curta saindo do encaixe e a alça
 // ---- pedais (referência: pedal simples e duplo nas fotos do Leandro) ----
-// plataforma de alumínio vazada, mais larga na ponta, com o batente da ponta e a dobradiça do calcanhar
+// plataforma de alumínio polido como na foto: mais larga na ponta, com a nervura no meio, os vazados laterais,
+// a placa redonda da ponta, o batente e a dobradiça do calcanhar com as peças azuis
 function pedBoard(g, len, wH, wT) {
   const sh = new THREE.Shape();
-  sh.moveTo(-wH / 2, 0); sh.lineTo(wH / 2, 0); sh.lineTo(wT / 2, len - .012); sh.quadraticCurveTo(wT / 2, len, wT / 2 - .012, len);
-  sh.lineTo(-wT / 2 + .012, len); sh.quadraticCurveTo(-wT / 2, len, -wT / 2, len - .012); sh.closePath();
-  // três rasgos compridos no meio (o vazado da plataforma)
-  [-1, 0, 1].forEach(k => {
-    const x = k * .019, h = new THREE.Path(), z0 = .1, z1 = len - .035, r = .0045;
-    h.moveTo(x - r, z0); h.lineTo(x - r, z1); h.absarc(x, z1, r, Math.PI, 0, true); h.lineTo(x + r, z0); h.absarc(x, z0, r, 0, Math.PI, true);
-    sh.holes.push(h);
+  sh.moveTo(-wH / 2, 0); sh.lineTo(wH / 2, 0); sh.lineTo(wT / 2, len * .78); sh.lineTo(wT / 2, len - .01); sh.quadraticCurveTo(wT / 2, len, wT / 2 - .01, len);
+  sh.lineTo(-wT / 2 + .01, len); sh.quadraticCurveTo(-wT / 2, len, -wT / 2, len - .01); sh.lineTo(-wT / 2, len * .78); sh.closePath();
+  // vazados: dois rasgos curtos de cada lado, entre o meio e a ponta
+  [[-1, .5], [-1, .6], [1, .55]].forEach(([k, f]) => {
+    const w = (wH + (wT - wH) * f) / 2, x0 = k * (w - .009), x1 = k * (w - .022), z0 = len * f, z1 = z0 + .022, h = new THREE.Path();
+    if (k < 0) { h.moveTo(x0, z0); h.lineTo(x1, z0); h.lineTo(x1, z1); h.lineTo(x0, z1); }
+    else { h.moveTo(x1, z0); h.lineTo(x0, z0); h.lineTo(x0, z1); h.lineTo(x1, z1); }
+    h.closePath(); sh.holes.push(h);
   });
-  const geo = new THREE.ExtrudeGeometry(sh, {depth: .009, bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 1, curveSegments: 6});
+  const geo = new THREE.ExtrudeGeometry(sh, {depth: .008, bevelEnabled: true, bevelThickness: .002, bevelSize: .002, bevelSegments: 2, curveSegments: 6});
   const m = mesh(geo, M.aluP, g); m.rotation.x = Math.PI / 2; m.position.y = .0105;
-  // lixa preta no calcanhar e batente na ponta
-  box(wH * .86, .0025, .085, M.rubber, g, V(0, .013, .045), false);
-  box(wT * .92, .012, .012, M.aluP, g, V(0, .016, len - .008));
-  // dobradiça do calcanhar
-  const hg = cyl(.0075, wH * .9, M.chrome, g, V(0, .004, 0)); hg.rotation.z = Math.PI / 2;
+  // nervura central (o "V" da plataforma) e a placa redonda perto da ponta
+  const rz = len * .62;
+  box(.012, .004, rz - .03, M.aluP, g, V(0, .0125, .03 + (rz - .03) / 2));
+  [-1, 1].forEach(k => box(.006, .003, rz * .7, M.aluP, g, V(k * .016, .012, .04 + rz * .35)).rotation.y = -k * .12);
+  const disc = cyl(.019, .003, M.aluP, g, V(0, .0125, len * .74));
+  cyl(.012, .0032, M.blue, g, V(0, .0128, len * .74), false);
+  // batente da ponta (dobra para cima) e o encaixe da biela
+  box(wT * .9, .01, .012, M.aluP, g, V(0, .015, len - .006));
+  box(.024, .014, .02, M.plastic, g, V(0, .019, len - .024));
+  // dobradiça do calcanhar com os dois blocos azuis
+  const hg = cyl(.0065, wH * .95, M.chrome, g, V(0, .004, 0)); hg.rotation.z = Math.PI / 2;
+  [-1, 1].forEach(k => box(.012, .016, .022, M.blue, g, V(k * (wH / 2 + .002), .004, .004)));
   return m;
 }
 // mola em espiral entre dois pontos
-function springCoil(a, b, r, turns, parent) {
+function springCoil(a, b, r, turns, parent, mat) {
   const d = b.clone().sub(a), L = d.length(), q = new THREE.Quaternion().setFromUnitVectors(UP, d.clone().normalize()), pts = [];
   for (let i = 0; i <= turns * 12; i++) { const t = i / (turns * 12), an = t * turns * Math.PI * 2; pts.push(V(Math.cos(an) * r, t * L, Math.sin(an) * r).applyQuaternion(q).add(a)); }
-  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 12, .0016, 5, false), M.chrome, parent, false);
+  mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 12, .0018, 5, false), mat || M.chrome, parent, false);
 }
-// estrutura fixa de um pedal: base com as faixas azuis, calcanhar, colunas de alumínio com os mancais azuis,
-// eixo, came preto com a corrente até a ponta da plataforma e a mola na coluna da direita.
+// estrutura fixa do pedal como na foto: chapa de base de alumínio com o filete azul embaixo, colunas de alumínio com a
+// travessa, mancais redondos azuis no alto, eixo cromado, came preto no meio com a biela preta (acionamento direto)
+// até a ponta da plataforma e a mola preta pendurada por fora da coluna da direita, com o regulador preto embaixo.
 // O: calcanhar (no chão), yaw: giro do pedal; ax: altura do eixo; pz: distância do calcanhar até as colunas
 function pedFrame(parent, O, yaw, o) {
   o = o || {};
   const g = new THREE.Group(); g.position.set(O.x, 0, O.z); g.rotation.y = yaw; parent.add(g);
-  const pz = o.pz || .272, ax = o.ax || .19, hw = o.hw || .058, len = pz + .05;
-  // base: chapa escura com as duas faixas azuis nas bordas e a sapata do calcanhar
-  box(hw * 2 + .016, .007, len, M.dark, g, V(0, .0035, len / 2 - .03));
-  [-1, 1].forEach(k => box(.011, .011, len - .02, M.blue, g, V(k * (hw + .003), .0075, len / 2 - .03)));
-  box(.085, .016, .06, M.dark, g, V(0, .011, -.012));
-  box(.06, .004, .035, M.blue, g, V(0, .021, -.018));
+  const pz = o.pz || .272, ax = o.ax || .19, hw = o.hw || .058;
+  // chapa de base: estreita no calcanhar, larga nas colunas; filete azul por baixo
+  const bs = new THREE.Shape(), z0 = -.045, z1 = pz + .028, wb = .036, wf = hw + .016;
+  bs.moveTo(-wb, z0 + .012); bs.quadraticCurveTo(-wb, z0, -wb + .012, z0); bs.lineTo(wb - .012, z0); bs.quadraticCurveTo(wb, z0, wb, z0 + .012);
+  bs.lineTo(wf, pz - .06); bs.lineTo(wf, z1); bs.lineTo(-wf, z1); bs.lineTo(-wf, pz - .06); bs.closePath();
+  const plate = (mat, t, y, grow) => {
+    const geo = new THREE.ExtrudeGeometry(bs, {depth: t, bevelEnabled: true, bevelThickness: .001, bevelSize: grow, bevelSegments: 1, curveSegments: 5});
+    const m = mesh(geo, mat, g); m.rotation.x = Math.PI / 2; m.position.y = y; return m;
+  };
+  plate(M.blue, .003, .004, .0025); plate(M.aluP, .005, .01, .0008);
+  // calcanhar: bloco de alumínio com o encaixe da dobradiça
+  box(.07, .014, .04, M.aluP, g, V(0, .017, -.02));
   if (o.posts === false) return g;
-  // colunas e mancais
+  // colunas, travessa, pés das colunas e mancais azuis
   [-1, 1].forEach(k => {
-    box(.016, ax - .02, .024, M.aluP, g, V(k * hw, (ax - .02) / 2 + .004, pz));
-    box(.024, .036, .032, M.blue, g, V(k * hw, ax, pz));
-    box(.03, .012, .05, M.aluP, g, V(k * hw, .01, pz));
+    box(.014, ax - .012, .02, M.aluP, g, V(k * hw, (ax - .012) / 2 + .008, pz));
+    box(.026, .012, .04, M.aluP, g, V(k * hw, .016, pz));
+    const b = cyl(.017, .024, M.blue, g, V(k * hw, ax, pz)); b.rotation.z = Math.PI / 2;
+    const c = cyl(.0175, .006, M.aluP, g, V(k * (hw + .013), ax, pz)); c.rotation.z = Math.PI / 2;
   });
-  rod(V(-hw - .02, ax, pz), V(hw + .02, ax, pz), .0055, M.chrome, g);
-  // came preto (no meio) com a corrente que desce até a ponta da plataforma
-  const cx = o.camX == null ? 0 : o.camX;
-  const cam = cyl(.026, .022, M.plastic, g, V(cx, ax, pz)); cam.rotation.z = Math.PI / 2;
-  const cb = cyl(.012, .024, M.chrome, g, V(cx, ax, pz)); cb.rotation.z = Math.PI / 2;
-  const toeY = (o.toeY == null ? .07 : o.toeY), toeZ = pz - .03;
-  for (let i = 0; i < 6; i++) { const t = i / 5; box(.012, .012, .006, M.dark, g, V(cx, ax - .026 - (ax - .026 - toeY) * t, pz + .02 - .05 * t), false); }
-  rod(V(cx, ax - .026, pz + .02), V(cx, toeY, toeZ), .003, M.dark, g);
-  // mola: braço no eixo, mola descendo por fora da coluna da direita até a base
+  box(hw * 2, .008, .012, M.aluP, g, V(0, ax - .045, pz));
+  rod(V(-hw - .03, ax, pz), V(hw + .03, ax, pz), .0055, M.chrome, g);
+  // came preto com o suporte em bloco e a biela preta articulada até a ponta da plataforma
+  const cx = o.camX == null ? 0 : o.camX, toeY = (o.toeY == null ? .07 : o.toeY), toeZ = pz - .032;
+  const cam = cyl(.022, .026, M.plastic, g, V(cx, ax, pz)); cam.rotation.z = Math.PI / 2;
+  box(.03, .03, .026, M.plastic, g, V(cx, ax - .006, pz + .01));
+  const J = V(cx, ax - .045, pz + .012);
+  rod(V(cx, ax - .02, pz + .014), J, .0055, M.plastic, g); box(.016, .016, .016, M.plastic, g, J);
+  rod(J, V(cx, toeY + .012, toeZ), .005, M.plastic, g);
+  // mola preta por fora da coluna da direita, pendurada no braço do eixo, com o regulador preto embaixo
   if (o.spring !== false) {
-    const sx = hw + .03;
-    box(.012, .01, .04, M.blue, g, V(sx, ax + .012, pz + .014));
-    springCoil(V(sx, .045, pz + .03), V(sx, ax + .006, pz + .03), .0075, 11, g);
-    rod(V(sx, .01, pz + .03), V(sx, .045, pz + .03), .0035, M.chrome, g);
-    box(.024, .014, .024, M.blue, g, V(sx, .012, pz + .03));
+    const sx = hw + .034;
+    const arm = cyl(.012, .006, M.aluP, g, V(sx, ax, pz)); arm.rotation.z = Math.PI / 2;
+    rod(V(sx, ax, pz), V(sx, ax - .018, pz + .012), .003, M.chrome, g);
+    springCoil(V(sx, ax - .085, pz + .012), V(sx, ax - .02, pz + .012), .007, 12, g, M.plastic);
+    const kn = cyl(.009, .03, M.plastic, g, V(sx, ax - .102, pz + .012));
+    rod(V(sx, ax - .117, pz + .012), V(sx, .03, pz + .012), .0025, M.chrome, g);
+    box(.022, .01, .02, M.aluP, g, V(hw + .02, .03, pz + .012));
   }
   return g;
 }
-// batedor de feltro preto com o miolo dourado
+// batedor: haste cromada, suporte preto no eixo e feltro preto (cilindro deitado) com a face dourada
 function pedBeater(bt, L, r) {
-  rod(V(0, 0, 0), V(0, L, 0), .0042, M.chrome, bt);
-  box(.012, .016, .012, M.blue, bt, V(0, .012, 0));
-  const g = new THREE.Group(); g.position.y = L + r * .2; g.rotation.z = Math.PI / 2; bt.add(g);
-  mesh(new THREE.CylinderGeometry(r, r, r * 1.5, Q.s * 2), M.felt, g);
-  const c = mesh(new THREE.CylinderGeometry(r * .5, r * .5, r * 1.52, Q.s * 2), M.gold, g, false);
-  const ring = mesh(new THREE.CylinderGeometry(r * 1.02, r * 1.02, r * .18, Q.s * 2), M.gold, g, false);
+  box(.016, .03, .02, M.plastic, bt, V(0, .006, 0));
+  rod(V(0, .015, 0), V(0, L, 0), .0042, M.chrome, bt);
+  const g = new THREE.Group(); g.position.y = L + r * .75; g.rotation.z = Math.PI / 2; bt.add(g);
+  mesh(new THREE.CylinderGeometry(r, r, r * 1.05, Q.s * 2), M.felt, g);
+  [-1, 1].forEach(k => { const d = cyl(r * .42, .002, M.gold, g, V(0, k * r * .53, 0), false); cyl(r * .14, .003, M.aluP, g, V(0, k * r * .54, 0), false); });
 }
 function wing(p, at, dir) {
   const e = at.clone().addScaledVector(dir, .026);
@@ -1380,10 +1399,10 @@ function build() {
   const kb = new THREE.Group(); kb.position.copy(PED.k.o); kb.rotation.x = -.16; pd.add(kb);
   pedBoard(kb, .25, .07, .092);
   const bt = new THREE.Group(); bt.position.set(KX - .028, .19, -.29); bt.rotation.x = -.35; pd.add(bt);
-  pedBeater(bt, .158, .028);
+  pedBeater(bt, .14, .03);
   // pedal duplo: batedor esquerdo ao lado, movido pelo pedal escravo por um eixo cardã
   const bt2 = new THREE.Group(); bt2.position.set(KX + .03, .19, -.29); bt2.rotation.x = -.35; pd.add(bt2);
-  pedBeater(bt2, .158, .028);
+  pedBeater(bt2, .14, .03);
   // eixo do batedor esquerdo saindo para o lado, com mancal azul próprio
   rod(V(KX + .02, .19, -.29), V(KX + .085, .19, -.29), .0055, M.chrome, pd);
   box(.02, .03, .03, M.blue, pd, V(KX + .08, .19, -.29));
@@ -1397,18 +1416,20 @@ function build() {
     const U1 = at(.27, .166, -.075), U2 = V(KX + .1, .19, -.29), du = U2.clone().sub(U1).normalize();
     rod(at(.27, .166, -.05), U1, .0055, M.chrome, pd);
     const uj = (P, d) => {
-      ball(P, .0085, M.chrome, pd);
       const a = new THREE.Vector3().crossVectors(d, Y_).normalize(), b = new THREE.Vector3().crossVectors(d, a).normalize();
-      rod(P.clone().addScaledVector(a, -.012), P.clone().addScaledVector(a, .012), .0035, M.chrome, pd);
-      rod(P.clone().addScaledVector(b, -.012), P.clone().addScaledVector(b, .012), .0035, M.chrome, pd);
-      // garfos das duas pontas
-      [-1, 1].forEach(k => { rod(P.clone().addScaledVector(a, k * .011), P.clone().addScaledVector(a, k * .011).addScaledVector(d, .016), .0028, M.blue, pd); });
+      // cruzeta com os dois garfos de alumínio e o colar de aperto
+      ball(P, .007, M.chrome, pd);
+      rod(P.clone().addScaledVector(a, -.013), P.clone().addScaledVector(a, .013), .0035, M.chrome, pd);
+      rod(P.clone().addScaledVector(b, -.013), P.clone().addScaledVector(b, .013), .0035, M.chrome, pd);
+      [-1, 1].forEach(k => {
+        rod(P.clone().addScaledVector(a, k * .012).addScaledVector(d, -.004), P.clone().addScaledVector(a, k * .012).addScaledVector(d, .014), .0045, M.aluP, pd);
+        rod(P.clone().addScaledVector(b, k * .012).addScaledVector(d, .004), P.clone().addScaledVector(b, k * .012).addScaledVector(d, -.014), .0045, M.aluP, pd);
+      });
+      rod(P.clone().addScaledVector(d, .014), P.clone().addScaledVector(d, .034), .011, M.aluP, pd);
+      rod(P.clone().addScaledVector(d, -.014), P.clone().addScaledVector(d, -.03), .009, M.aluP, pd);
     };
     uj(U1, du); uj(U2, du.clone().negate());
-    const A = U1.clone().addScaledVector(du, .02), B = U2.clone().addScaledVector(du, -.02), Mx = A.clone().lerp(B, .55);
-    rod(A, Mx, .0085, M.blue, pd);
-    rod(Mx.clone().addScaledVector(du, -.01), B, .0055, M.chrome, pd);
-    box(.016, .016, .016, M.blue, pd, Mx).quaternion.setFromUnitVectors(UP, du);
+    rod(U1.clone().addScaledVector(du, .034), U2.clone().addScaledVector(du, -.034), .0085, M.blue, pd);
     rod(U2, V(KX + .085, .19, -.29), .0055, M.chrome, pd);
   }
   add('pedal', 'Pedal do bumbo', 'ferragens', pd, [0, 0, -.25]);
@@ -1515,7 +1536,7 @@ function build() {
     pedBoard(cbb, .24, .064, .084);
     const P0 = at(.27, .0), Pt = at(.27, .196);
     const bt = new THREE.Group(); bt.position.copy(Pt.clone().add(V(0, -.06, 0))); bt.rotation.order = 'YXZ'; bt.rotation.y = CBY; bt.rotation.x = -.4; cp.add(bt);
-    pedBeater(bt, .1, .019);
+    pedBeater(bt, .088, .02);
     // suporte em L curto na frente da base e braçadeira na perna do tripé do chimbal; o cowbell fica baixo, em pé
     const L0 = at(.33, -.02), L1 = at(.41, -.02), L2 = at(.41, .12);
     rod(L0, L1, .007, M.dark, cp); rod(L1, L2, .007, M.dark, cp); box(.03, .03, .03, M.dark, cp, L1);
