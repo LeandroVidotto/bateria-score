@@ -1178,17 +1178,22 @@ function solvePose(st) {
 // indicador curvados por cima, mindinho recolhido e o polegar deitado por cima encostando no indicador
 function fingersTrad(hg, m) {
   const Pp = (a, b, c) => V(a * m, b, c), g = new THREE.Group(); hg.add(g);
-  const F = [[[.033, .016, .03], [.024, -.014, .046], [.002, -.02, .052], .0092],
-    [[.033, .016, .01], [.026, -.017, .02], [.004, -.022, .024], .0096],
-    [[.033, .016, -.01], [.016, .024, -.004], [-.01, .018, .002], .009],
-    [[.03, .014, -.028], [.024, .032, -.03], [.01, .03, -.022], .0077]];
-  F.forEach(([k, mi, tp, fr]) => {
-    const K = Pp(...k), Mi = Pp(...mi), Tp = Pp(...tp);
-    ball(K, fr * 1.08, M.skin, g, false); rod(K, Mi, fr, M.skin, g, fr * .95); ball(Mi, fr * .96, M.skin, g, false);
-    rod(Mi, Tp, fr * .95, M.skin, g, fr * .85); ball(Tp, fr * .88, M.skin, g, false);
+  // cada dedo: junta da base, duas juntas e a ponta (três falanges), dando a volta na baqueta (no eixo z, na origem)
+  const F = [
+    // indicador e médio: dão a volta por cima da baqueta e as pontas descem do outro lado
+    [[.033, .016, .03], [.031, -.006, .04], [.013, -.019, .046], [-.004, -.017, .049], .0092],
+    [[.033, .016, .01], [.032, -.007, .017], [.014, -.021, .022], [-.004, -.019, .024], .0096],
+    // anelar: por baixo da baqueta, que se apoia nele perto da primeira junta (a ponte); mindinho encolhido embaixo dele
+    [[.033, .016, -.01], [.024, .015, -.006], [.008, .018, -.002], [-.006, .023, .0], .009],
+    [[.03, .014, -.028], [.024, .028, -.028], [.012, .032, -.024], [.004, .028, -.02], .0077]];
+  F.forEach(([k, p1, p2, tp, fr]) => {
+    const P = [k, p1, p2, tp].map(q => Pp(...q)), R = [fr * 1.08, fr, fr * .93, fr * .85];
+    P.forEach((q, i) => { ball(q, R[i], M.skin, g, false); if (i) rod(P[i - 1], q, R[i - 1] * .95, M.skin, g, R[i] * .95); });
+    const n = ball(P[3].clone().add(P[3].clone().sub(P[2]).normalize().multiplyScalar(.002)), fr * .6, M.nail, g, false); n.scale.set(.7, .5, 1);
   });
-  const t0 = Pp(-.014, .014, -.026), t1 = Pp(-.013, -.011, .004), t2 = Pp(-.004, -.016, .034);
-  rod(t0, t1, .0108, M.skin, g, .0096); ball(t1, .0096, M.skin, g, false);
+  // polegar deitado por cima da baqueta, saindo da dobra onde ela passa, com a ponta encostando no indicador
+  const t0 = Pp(-.016, .02, -.03), t1 = Pp(-.013, -.004, -.004), t2 = Pp(-.005, -.014, .026);
+  ball(t0, .0112, M.skin, g, false); rod(t0, t1, .0108, M.skin, g, .0096); ball(t1, .0096, M.skin, g, false);
   rod(t1, t2, .0096, M.skin, g, .0083); ball(t2, .0086, M.skin, g, false);
   return g;
 }
