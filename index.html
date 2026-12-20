@@ -768,6 +768,8 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
 <style>
 #videoSheet .vd-stage { position: relative; border-radius: 14px; overflow: hidden; background: #0c0d10; aspect-ratio: 16 / 9; box-shadow: 0 6px 22px rgba(0,0,0,.18); }
 #videoSheet .vd-stage canvas { display: block; width: 100%; height: 100%; }
+#videoSheet .vd-stage.vert { aspect-ratio: 9 / 16; max-height: 72vh; width: auto; margin: 0 auto; }
+#videoSheet .vd-stage.vert .vd-play { top: 270px; }
 #videoSheet .vd-play { position: absolute; left: 12px; top: calc(62.5% - 60px); width: 48px; height: 48px; border-radius: 50%; border: 0; background: rgba(255,255,255,.93); color: #111; font-size: 17px; line-height: 1; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 #videoSheet .vd-play.on { background: #ff7a1a; color: #fff; }
 #videoSheet .vd-play:disabled { opacity: .4; }
@@ -792,7 +794,9 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="field"><label for="vdCount">Contagem de um compasso antes<small>O baterista aparece parado enquanto conta</small></label><input type="checkbox" id="vdCount"></div>
       <div class="field"><label for="vdMetro">Metrônomo junto</label><input type="checkbox" id="vdMetro"></div>
       <div class="field"><label for="vdCut">Câmera<small>Para um ângulo seu, gire a Bateria 3D na tela e escolha “O ângulo da Bateria 3D”</small></label><select id="vdCut"><optgroup label="Trocando no tempo"><option value="auto">Automática</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só de frente</option><option value="hands">Perto das mãos</option></optgroup><optgroup label="Ângulo fixo"><option value="view">O ângulo da Bateria 3D</option><option value="ang:frente">De frente</option><option value="ang:alto">De frente, do alto</option><option value="fixed">Três quartos</option><option value="ang:esquerda">Diagonal, lado do chimbal</option><option value="ang:direita">Diagonal, lado dos surdos</option><option value="ang:maosF">Mãos, de frente</option><option value="ang:maos">Mãos, por cima do ombro</option><option value="ang:costas">Por trás do baterista</option><option value="ang:pes">Pés</option></optgroup></select></div>
-      <div class="field"><label for="vdScore">Partitura no vídeo<small>Sem ela, o baterista ocupa a tela toda e a vista de cima fica num canto</small></label><input type="checkbox" id="vdScore"></div>
+      <div class="field"><label for="vdFmt">Formato</label><select id="vdFmt"><option value="h">Horizontal 16:9 (YouTube, TV)</option><option value="v">Vertical 9:16 (Reels, Stories, TikTok)</option></select></div>
+      <div class="field" id="vdHandleF"><label for="vdHandle">Seu @ no vídeo<small>Aparece no rodapé e no final do vídeo vertical</small></label><input type="text" id="vdHandle" placeholder="@seuperfil" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="field" id="vdScoreF"><label for="vdScore">Partitura no vídeo<small>Sem ela, o baterista ocupa a tela toda e a vista de cima fica num canto</small></label><input type="checkbox" id="vdScore"></div>
       <div class="field"><label for="vdHuman">Variação humana<small>Pequenas diferenças de tempo e força</small></label><input type="checkbox" id="vdHuman"></div>
       <div class="field"><label for="vdRoom">Ambiência de sala</label><input type="checkbox" id="vdRoom"></div>
     </div>
@@ -803,7 +807,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="field"><video id="vdOut" controls playsinline preload="metadata"></video></div>
       <div class="field"><label id="vdInfo"></label><button class="btn primary" id="sendVid">Enviar vídeo</button></div>
     </div>
-    <p class="hint">Vídeo em 1280×720 (16:9), feito no próprio aparelho: nada é enviado para a internet.</p>
+    <p class="hint">Vídeo em 1280×720 (16:9) ou 720×1280 (9:16), feito no próprio aparelho: nada é enviado para a internet. No vertical, os títulos de texto e as indicações dos compassos viram as legendas do vídeo.</p>
   </div></div>
 </div>
 
@@ -3916,7 +3920,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v63';
+const APP_VERSION = 'bateria-score-v64';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
@@ -5423,14 +5427,21 @@ Store.init().then(list => {
    gravador de MP4 próprio, sem bibliotecas. Sem WebCodecs, grava em tempo real com MediaRecorder. */
 (function () {
 'use strict';
-const W = 1280, H = 720, FPS = 30, LEAD = 0.15, TAIL = 2.2;
+let W = 1280, H = 720, VERT = false, VY = 0, VH = 0;
+const FPS = 30, LEAD = 0.15, TAIL = 2.2;
 // arrumação do quadro: com a partitura (baterista no alto à esquerda, vista de cima à direita, partitura embaixo)
 // ou sem ela (baterista na tela toda e a vista de cima num painel no canto de cima, à direita)
 let FW = 800, FH = 450;                                     // baterista 3D
 let MX = 800, MY = 0, MW = 480, MH = 450;                   // painel da vista de cima
 let PLATE_Y = 40, PLATE_H = 340, PAPER = true;              // faixa da vista de cima dentro do painel; partitura embaixo
-function layout(paper) {
-  PAPER = paper !== false;
+function layout(paper, vert) {
+  PAPER = paper !== false; VERT = !!vert;
+  if (VERT) {   // vertical 9:16 (Reels, Stories, TikTok): cabeçalho, partitura corrida, baterista, legenda e contagem
+    W = 720; H = 1280; VY = 262; VH = 868; FW = 720; FH = VH;
+    MW = 236; MH = 216; MX = W - MW - 12; MY = VY + 64; PLATE_Y = 34; PLATE_H = 170;
+    return;
+  }
+  W = 1280; H = 720; VY = 0;
   if (PAPER) { FW = 800; FH = 450; MX = 800; MY = 0; MW = 480; MH = 450; PLATE_Y = 40; PLATE_H = 340; }
   else { FW = W; FH = H; MW = 380; MH = 336; MX = W - MW - 20; MY = 20; PLATE_Y = 40; PLATE_H = 236; }
 }
@@ -5554,6 +5565,7 @@ function Scene(canvas, plan, sheet) {
   // contorno das peças vistas de cima, já na posição do quadro
   const P3 = {};
   Object.entries(plan.shapes || {}).forEach(([k, s]) => { P3[k] = { pts: s.pts.map(([x, y]) => [x + MX, y + MY + PLATE_Y]), x: s.x + MX, y: s.y + MY + PLATE_Y, r: s.r, kind: s.kind }; });
+  const handle = (plan.handle || '').trim();
   const order = Object.keys(P3).sort((a, b) => RANK[P3[a].kind] - RANK[P3[b].kind]);
   // trocas de linha da partitura (para rolar)
   const rowChanges = []; plan.occ.forEach(x => { const r = sheet.rowOf[x.m]; if (r != null && (!rowChanges.length || rowChanges[rowChanges.length - 1].r !== r)) rowChanges.push({ t: LEAD + x.t0, r }); });
@@ -5582,7 +5594,7 @@ function Scene(canvas, plan, sheet) {
   function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
 
   function drawFootage(vt, src) {
-    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, FW, FH); ctx.clip();
+    ctx.save(); ctx.translate(0, VY); ctx.beginPath(); ctx.rect(0, 0, FW, FH); ctx.clip();
     ctx.fillStyle = '#07080a'; ctx.fillRect(0, 0, FW, FH);
     if (src) ctx.drawImage(src, 0, 0, FW, FH, 0, 0, FW, FH);
     // final: escurece um pouco e mostra o título de novo
@@ -5592,7 +5604,7 @@ function Scene(canvas, plan, sheet) {
     const g = ctx.createLinearGradient(0, 0, 0, 150); g.addColorStop(0, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, FW, 150);
     // título (começo e fim)
-    const tA = Math.max(clamp(1 - (vt - Math.max(plan.footStart, 0) - 2.6) / 0.6, 0, 1), fadeA);
+    const tA = VERT ? 0 : Math.max(clamp(1 - (vt - Math.max(plan.footStart, 0) - 2.6) / 0.6, 0, 1), fadeA);
     if (title && tA > 0) {
       ctx.globalAlpha = tA;
       text(title, `800 30px ${DISP}`, 28, 52, '#ffffff');
@@ -5614,11 +5626,14 @@ function Scene(canvas, plan, sheet) {
 
   function plate(src) { if (src) ctx.drawImage(src, FW, PLATE_Y, MW, PLATE_H, MX, MY + PLATE_Y, MW, PLATE_H); }
   function drawMap(vt, src) {
-    if (PAPER) { ctx.fillStyle = '#121419'; ctx.fillRect(MX, MY, MW, MH); } else { rr(MX, MY, MW, MH, 16); ctx.fillStyle = 'rgba(14,16,20,.84)'; ctx.fill(); }
+    if (PAPER && !VERT) { ctx.fillStyle = '#121419'; ctx.fillRect(MX, MY, MW, MH); } else { rr(MX, MY, MW, MH, 16); ctx.fillStyle = 'rgba(14,16,20,.84)'; ctx.fill(); }
     const mt = vt - LEAD, oc = occAt(mt);
     const bar = oc ? (barNo ? barNo[oc.m] : oc.m + 1) : (vt < plan.footStart ? 0 : null);
-    text(bar ? `Compasso ${bar} de ${barNo ? barNo[nBars - 1] + barsOf(sc.measures[nBars - 1]) - 1 : nBars}` : 'Vista de cima', `600 16px ${UI}`, MX + 18, MY + 27, '#e3e8ef');
-    text(`${plan.bpm} BPM`, `700 16px ${UI}`, MX + MW - 18, MY + 27, '#e3e8ef', 'right');
+    if (VERT) text('Vista de cima', `600 14px ${UI}`, MX + 14, MY + 23, '#e3e8ef');
+    else {
+      text(bar ? `Compasso ${bar} de ${barNo ? barNo[nBars - 1] + barsOf(sc.measures[nBars - 1]) - 1 : nBars}` : 'Vista de cima', `600 16px ${UI}`, MX + 18, MY + 27, '#e3e8ef');
+      text(`${plan.bpm} BPM`, `700 16px ${UI}`, MX + MW - 18, MY + 27, '#e3e8ef', 'right');
+    }
     ctx.save(); rr(MX + 8, MY + PLATE_Y, MW - 16, PLATE_H, 10); ctx.clip();
     plate(src);
     ctx.fillStyle = 'rgba(8,9,12,.42)'; ctx.fillRect(MX, MY + PLATE_Y, MW, PLATE_H);   // kit apagado; a peça tocada acende
@@ -5643,6 +5658,7 @@ function Scene(canvas, plan, sheet) {
         });
       });
     }
+    if (VERT) return;   // no vertical as cores vão no rodapé
     // legenda das cores
     const leg = [['R', 'Mão direita'], ['L', 'Mão esquerda'], ['N', 'Sem manulação'], ['F', 'Pé']].filter(([k]) => plan.used[k]);
     ctx.font = `500 14px ${UI}`;
@@ -5722,9 +5738,138 @@ function Scene(canvas, plan, sheet) {
     ctx.restore();
   }
 
+  /* ---------- vertical 9:16 ---------- */
+  const GOLD = '#e9b949', GOLD2 = '#f6d27a';
+  // partitura corrida: as linhas da partitura uma depois da outra, numa faixa só, rolando com o cursor parado a 1/3
+  const SY = 96, SH = 150, sScale = Math.min(1.15, (SH - 14) / Math.max(...sheet.rows.map(r => r.h))), rowX = [];
+  // cada linha só até o fim do último compasso (sem o branco que sobra à direita)
+  const rowW = sheet.rows.map(rc => { const ms = rc.row.kind === 'two' ? rc.row.kit.measures : rc.row.measures; return Math.min(rc.c.width, Math.max(...ms.map(lm => lm.x1)) + 8); });
+  { let x = 0; sheet.rows.forEach((rc, i) => { rowX.push(x); x += rowW[i] * sScale + 4; }); }
+  // legendas: o nome do trecho (indicação do compasso) vale até o próximo
+  const capOf = []; { let cur = ''; sc.measures.forEach((m, i) => { const tb = m.textBefore && m.textBefore.title ? m.textBefore.title.replace(/^\d+[.)]\s*/, '') : ''; if (m.label || tb) cur = tb || m.label; capOf[i] = cur; }); }
+  const hasCaps = capOf.some(Boolean);
+  function cursorX(vt) {
+    const mt = vt - LEAD, oc = occAt(mt);
+    if (!oc) return null;
+    const r = sheet.rowOf[oc.m], rc = sheet.rows[r]; if (!rc) return null;
+    const lm = lmIn(rc.row, oc.m, 'kit'); if (!lm) return null;
+    const it = oc.items.find(i => mt >= i.t - 1e-6 && mt < i.t + i.d), le = it && it.ref.i >= 0 ? lm.events[it.ref.i] : null;
+    const x = le ? le.slotX + le.slotW * clamp((mt - it.t) / it.d, 0, 1) : lm.contentX + (lm.contentEnd - lm.contentX) * clamp((mt - oc.t0) / (oc.t1 - oc.t0), 0, 1);
+    return { x: rowX[r] + x * sScale, r, lm, le, oc };
+  }
+  let lastCx = 0;
+  function drawStrip(vt) {
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, SY, W, SH);
+    const cu = cursorX(vt); if (cu) lastCx = cu.x;
+    const cx = cu ? cu.x : lastCx, off = W * 0.33 - cx;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, SY, W, SH); ctx.clip();
+    sheet.rows.forEach((rc, i) => {
+      const x = off + rowX[i], w = rowW[i] * sScale; if (x > W || x + w < 0) return;
+      const y = SY + (SH - rc.h * sScale) / 2;
+      ctx.drawImage(rc.c, 0, 0, rowW[i], rc.h, x, y, w, rc.h * sScale);
+      if (cu && cu.r === i) {
+        ctx.save(); ctx.globalCompositeOperation = 'multiply';
+        ctx.fillStyle = 'rgba(233,185,73,.16)'; ctx.fillRect(x + cu.lm.x0 * sScale, SY, (cu.lm.x1 - cu.lm.x0) * sScale, SH);
+        if (cu.le) { ctx.fillStyle = 'rgba(233,185,73,.42)'; rr(x + cu.le.slotX * sScale, SY + 6, cu.le.slotW * sScale, SH - 12, 6); ctx.fill(); }
+        ctx.restore();
+      }
+    });
+    ctx.fillStyle = '#1f6fe5'; ctx.fillRect(W * 0.33 - 1.5, SY + 4, 3, SH - 8);
+    ctx.restore();
+  }
+  function drawHeader(vt) {
+    const g = ctx.createLinearGradient(0, 0, 0, SY); g.addColorStop(0, '#0c0d10'); g.addColorStop(1, '#16130c');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, SY);
+    // selo: círculo dourado com um par de baquetas
+    ctx.save(); ctx.translate(46, 48);
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, 27, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, 0, 21, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = GOLD2;
+    ctx.beginPath(); ctx.moveTo(-12, 12); ctx.lineTo(12, -12); ctx.moveTo(12, 12); ctx.lineTo(-12, -12); ctx.stroke();
+    ctx.restore();
+    text('BATERIA', `900 30px ${DISP}`, 88, 46, '#ffffff');
+    const bw = (ctx.measureText('BATERIA ').width);
+    text('SCORE', `italic 900 30px ${DISP}`, 88 + bw, 46, GOLD);
+    const info = [title || 'Partitura', `${plan.bpm} BPM`].join('  |  ');
+    text(info.length > 52 ? info.slice(0, 51) + '…' : info, `600 17px ${UI}`, 89, 74, 'rgba(255,255,255,.86)');
+    if (author || sc.subtitle) text([author, sc.subtitle].filter(Boolean).join(' · ').slice(0, 60), `500 13px ${UI}`, 89, 91, GOLD);
+    ctx.fillStyle = GOLD; ctx.fillRect(0, SY - 2, W, 2);
+  }
+  function chipRow(items, cur, y, size, label) {
+    ctx.font = `800 ${size}px ${DISP}`;
+    const ws = items.map(s => Math.max(size * 0.72, ctx.measureText(s).width + 2)), gap = size * 0.42, tot = ws.reduce((a, b) => a + b, 0) + gap * (items.length - 1);
+    const padX = size * 0.6, bx = (W - tot) / 2 - padX, bw = tot + 2 * padX, bh = size * 1.55;
+    rr(bx, y - bh / 2, bw, bh, bh / 2); ctx.fillStyle = 'rgba(10,11,14,.82)'; ctx.fill(); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(233,185,73,.5)'; ctx.stroke();
+    if (label) text(label, `800 ${Math.round(size * 0.42)}px ${UI}`, W / 2, y - bh / 2 + size * 0.42, GOLD, 'center');
+    let x = (W - tot) / 2;
+    items.forEach((s, i) => {
+      const on = i === cur;
+      text(s, `800 ${on ? Math.round(size * 1.18) : size}px ${DISP}`, x + ws[i] / 2, y + (label ? size * 0.2 : 0), on ? GOLD : 'rgba(255,255,255,.72)', 'center', 'middle');
+      x += ws[i] + gap;
+    });
+  }
+  function drawBars(vt) {
+    const mt = vt - LEAD, oc = occAt(mt), total = plan.occ.length;
+    const k = oc ? plan.occ.indexOf(oc) : (vt < plan.footStart ? -1 : total - 1);
+    // até 12 números; em partituras longas, uma janela em volta do compasso tocado
+    const n = Math.min(12, total), start = clamp(k - 5, 0, Math.max(0, total - n));
+    const items = []; for (let i = 0; i < n; i++) items.push(String(start + i + 1));
+    chipRow(items, k - start, VY + 30, 26, 'COMPASSO');
+  }
+  function drawCaption(vt) {
+    const mt = vt - LEAD, oc = occAt(mt);
+    let big = '', small = '';
+    if (hasCaps && oc) { big = capOf[oc.m] || ''; small = barNo ? `compasso ${barNo[oc.m]}` : ''; }
+    else if (vt < plan.footStart + 2.5) { big = title || 'Bateria Score'; small = [author, sc.subtitle].filter(Boolean).join(' · ') || 'toque junto'; }
+    if (!big) return;
+    big = big.toUpperCase();
+    let fs = 44; ctx.font = `800 ${fs}px ${DISP}`; while (ctx.measureText(big).width > W - 110 && fs > 22) { fs -= 2; ctx.font = `800 ${fs}px ${DISP}`; }
+    const bx = 26, bw = W - 52, by = VY + VH - 190, bh = 118;
+    rr(bx, by, bw, bh, 6); ctx.fillStyle = 'rgba(8,9,11,.86)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = GOLD; ctx.stroke();
+    if (small) text(small, `italic 500 24px Georgia, serif`, W / 2, by + 40, '#f2f2f2', 'center');
+    text(big, `800 ${fs}px ${DISP}`, W / 2, by + (small ? 92 : 74), GOLD, 'center');
+  }
+  function drawBeats(vt) {
+    const mt = vt - LEAD, oc = occAt(mt);
+    const m = oc ? sc.measures[oc.m] : sc.measures[0], tm = m.time || { beats: 4, unit: 4 };
+    const comp = tm.unit === 8 && tm.beats % 3 === 0 && tm.beats > 3, nb = comp ? tm.beats / 3 : tm.beats, bd = plan.tl.whole / tm.unit * (comp ? 3 : 1);
+    let cur = -1;
+    if (oc) cur = Math.floor((mt - oc.t0) / bd + 1e-6) % nb;
+    else { const c = plan.counts.filter(x => x.t <= vt).pop(); if (c && vt < plan.footStart) cur = (c.n - 1) % nb; }
+    const items = []; for (let i = 0; i < Math.min(nb, 12); i++) items.push(String(i + 1));
+    chipRow(items, cur, VY + VH - 40, 34);
+  }
+  function drawFooter(vt) {
+    ctx.fillStyle = '#0c0d10'; ctx.fillRect(0, VY + VH, W, H - VY - VH);
+    ctx.fillStyle = 'rgba(233,185,73,.55)'; ctx.fillRect(40, VY + VH + 74, 150, 1.5); ctx.fillRect(W - 190, VY + VH + 74, 150, 1.5);
+    text(handle ? (handle.startsWith('@') ? handle : '@' + handle) : 'Bateria Score', `700 24px ${UI}`, W / 2, VY + VH + 82, '#ffffff', 'center');
+    // cores das mãos
+    const leg = [['R', 'Direita'], ['L', 'Esquerda'], ['F', 'Pé']].filter(([k]) => plan.used[k]);
+    ctx.font = `600 17px ${UI}`;
+    const ws = leg.map(([, t]) => ctx.measureText(t).width + 26), tot = ws.reduce((a, b) => a + b, 0) + 18 * (leg.length - 1);
+    let x = (W - tot) / 2;
+    leg.forEach(([k, t], i) => { ctx.fillStyle = COL[k]; ctx.beginPath(); ctx.arc(x + 8, VY + VH + 31, 7, 0, Math.PI * 2); ctx.fill(); text(t, `600 17px ${UI}`, x + 22, VY + VH + 37, '#c9d0da'); x += ws[i] + 18; });
+  }
+  function drawEnd(vt) {
+    const a = clamp((vt - (plan.total - 1.6)) / 0.6, 0, 1); if (a <= 0) return;
+    ctx.fillStyle = `rgba(6,7,9,${(0.78 * a).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = a;
+    ctx.save(); ctx.translate(W / 2, H / 2 - 60);
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, 54, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineCap = 'round'; ctx.lineWidth = 7; ctx.strokeStyle = GOLD2;
+    ctx.beginPath(); ctx.moveTo(-24, 24); ctx.lineTo(24, -24); ctx.moveTo(24, 24); ctx.lineTo(-24, -24); ctx.stroke();
+    ctx.restore();
+    text(handle ? (handle.startsWith('@') ? handle : '@' + handle) : 'BATERIA SCORE', `800 34px ${DISP}`, W / 2, H / 2 + 40, '#ffffff', 'center');
+    if (title) text(title, `500 22px ${UI}`, W / 2, H / 2 + 80, GOLD, 'center');
+    ctx.globalAlpha = 1;
+  }
+
   return {
     ctx,
-    draw(vt, src) { drawFootage(vt, src); drawMap(vt, src); if (PAPER) drawPaper(vt); },
+    draw(vt, src) {
+      if (VERT) { drawHeader(vt); drawStrip(vt); drawFootage(vt, src); drawMap(vt, src); drawBars(vt); drawCaption(vt); drawBeats(vt); drawFooter(vt); drawEnd(vt); return; }
+      drawFootage(vt, src); drawMap(vt, src); if (PAPER) drawPaper(vt);
+    },
     segAt(vt) { const s = plan.segs; let lo = 0, hi = s.length - 1, k = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (s[m].t0 <= vt) { k = m; lo = m + 1; } else hi = m - 1; } return s[k]; }
   };
 }
@@ -6004,16 +6149,19 @@ const q = s => document.querySelector(s);
 function opts() {
   const sc = S.score;
   return { bpm: clamp(parseInt(q('#vdBpm').value, 10) || scoreBpm(sc), 20, 300), reps: +q('#vdReps').value || 1, countIn: q('#vdCount').checked, metro: q('#vdMetro').checked,
-    human: q('#vdHuman').checked, room: q('#vdRoom').checked, cut: q('#vdCut').value, foco: q('#vdFoco').value || G.def, score: q('#vdScore').checked };
+    human: q('#vdHuman').checked, room: q('#vdRoom').checked, cut: q('#vdCut').value, foco: q('#vdFoco').value || G.def, score: q('#vdScore').checked,
+    vert: q('#vdFmt').value === 'v', handle: q('#vdHandle').value.trim().slice(0, 40) };
 }
 function rebuild() {
   stopPreview();
   const o = opts();
   try {
-    layout(o.score);
+    layout(o.score, o.vert);
+    const cv = q('#vdCanvas'); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    cv.closest('.vd-stage').classList.toggle('vert', o.vert); q('#vdScoreF').hidden = o.vert; q('#vdHandleF').hidden = !o.vert;
     // o ângulo deixado na Bateria 3D (sem ele, enquanto a Bateria 3D não foi aberta, fica a câmera em três quartos)
     const view = o.cut === 'view' && Bateria3D.camView ? Bateria3D.camView() : null, cut = o.cut === 'view' && !view ? 'fixed' : o.cut;
-    UI.plan = makePlan(S.score, { ...o, film: tl => Bateria3D.film(cfg3(), { tl, focus: o.foco, cut, view, w: FW, h: FH, tw: MW, th: PLATE_H, ty: PLATE_Y }) }); UI.plan.audioOpts = o;
+    UI.plan = makePlan(S.score, { ...o, film: tl => Bateria3D.film(cfg3(), { tl, focus: o.foco, cut, view, w: FW, h: FH, tw: MW, th: PLATE_H, ty: PLATE_Y, vert: o.vert }) }); UI.plan.audioOpts = o; UI.plan.handle = o.handle;
     UI.sheet = makeSheet(S.score);
     UI.scene = Scene(q('#vdCanvas'), UI.plan, UI.sheet);
     const vt = Math.min(UI.plan.footStart + 0.6, UI.plan.total * 0.3);
@@ -6037,7 +6185,7 @@ async function open() {
   q('#vdCount').checked = pb.countIn !== false; q('#vdMetro').checked = !!pb.metro;
   q('#vdHuman').checked = prefs.human !== false; q('#vdRoom').checked = prefs.room !== false;
   q('#vdKit').innerHTML = Object.entries(KITS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join('');
-  q('#vdKit').value = kitId(); q('#vdCut').value = CUTS.includes(prefs.vdCut) ? prefs.vdCut : 'auto'; q('#vdScore').checked = prefs.vdScore !== false;
+  q('#vdKit').value = kitId(); q('#vdCut').value = CUTS.includes(prefs.vdCut) ? prefs.vdCut : 'auto'; q('#vdScore').checked = prefs.vdScore !== false; q('#vdFmt').value = prefs.vdFmt === 'v' ? 'v' : 'h'; q('#vdHandle').value = prefs.vdHandle || '';
   q('#vdProg').hidden = true; setState('');
   q('#vdResult').hidden = !UI.last || UI.last.scoreId !== sc.id || UI.last.modified !== sc.modified;
   openSheet('#videoSheet');
@@ -6091,7 +6239,7 @@ async function generate() {
   if (UI.busy) { UI.cancel = true; return; }
   stopPreview();
   const o = opts();
-  prefs.vdReps = o.reps; prefs.vdCut = o.cut; prefs.vdScore = o.score; prefs.vdFoco = o.foco; prefs.human = o.human; prefs.room = o.room; setKit(q('#vdKit').value); savePrefs();
+  prefs.vdReps = o.reps; prefs.vdCut = o.cut; prefs.vdScore = o.score; prefs.vdFmt = o.vert ? 'v' : 'h'; prefs.vdHandle = o.handle; prefs.vdFoco = o.foco; prefs.human = o.human; prefs.room = o.room; setKit(q('#vdKit').value); savePrefs();
   try { await load3D(); } catch (e) { setState('Não consegui montar o baterista 3D neste aparelho.', true); return; }
   if (!rebuild()) return;
   UI.busy = true; UI.cancel = false; const btn = q('#genVid'); btn.textContent = 'Cancelar';
@@ -6140,7 +6288,7 @@ function wire() {
   q('#vdPlay').addEventListener('click', preview);
   q('#genVid').addEventListener('click', generate);
   q('#sendVid').addEventListener('click', deliver);
-  ['#vdBpm', '#vdReps', '#vdCount', '#vdMetro', '#vdCut', '#vdScore', '#vdFoco', '#vdHuman', '#vdRoom'].forEach(id => q(id).addEventListener('change', () => { if (!UI.busy && G.ready) rebuild(); }));
+  ['#vdBpm', '#vdReps', '#vdCount', '#vdMetro', '#vdCut', '#vdScore', '#vdFoco', '#vdHuman', '#vdRoom', '#vdFmt', '#vdHandle'].forEach(id => q(id).addEventListener('change', () => { if (!UI.busy && G.ready) rebuild(); }));
   q('#vdKit').addEventListener('change', () => { stopPreview(); setKit(q('#vdKit').value); savePrefs(); });
   new MutationObserver(() => { if (q('#videoSheet').hidden) { stopPreview(); if (UI.busy) UI.cancel = true; else release(); } }).observe(q('#videoSheet'), { attributes: true, attributeFilter: ['hidden'] });
 }
