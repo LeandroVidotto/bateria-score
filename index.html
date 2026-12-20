@@ -793,7 +793,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
       <div class="field"><label for="vdReps">Tocar a partitura</label><select id="vdReps"><option value="1">1 vez</option><option value="2">2 vezes</option><option value="4">4 vezes</option></select></div>
       <div class="field"><label for="vdCount">Contagem de um compasso antes<small>O baterista aparece parado enquanto conta</small></label><input type="checkbox" id="vdCount"></div>
       <div class="field"><label for="vdMetro">Metrônomo junto</label><input type="checkbox" id="vdMetro"></div>
-      <div class="field"><label for="vdCut">Câmera<small>Para um ângulo seu, gire a Bateria 3D na tela e escolha “O ângulo da Bateria 3D”</small></label><select id="vdCut"><optgroup label="Trocando no tempo"><option value="auto">Automática</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só de frente</option><option value="hands">Perto das mãos</option></optgroup><optgroup label="Ângulo fixo"><option value="view">O ângulo da Bateria 3D</option><option value="ang:frente">De frente</option><option value="ang:alto">De frente, do alto</option><option value="fixed">Três quartos</option><option value="ang:esquerda">Diagonal, lado do chimbal</option><option value="ang:direita">Diagonal, lado dos surdos</option><option value="ang:maosF">Mãos, de frente</option><option value="ang:maos">Mãos, por cima do ombro</option><option value="ang:costas">Por trás do baterista</option><option value="ang:pes">Pés</option></optgroup></select></div>
+      <div class="field"><label for="vdCut">Câmera<small>Para um ângulo seu, gire a Bateria 3D na tela e escolha “O ângulo da Bateria 3D”</small></label><select id="vdCut"><optgroup label="Trocando no tempo"><option value="auto">Automática</option><option value="1">A cada compasso</option><option value="2">A cada 2 compassos</option><option value="front">Só de frente</option><option value="hands">Perto das mãos</option></optgroup><optgroup label="Ângulo fixo"><option value="view">O ângulo da Bateria 3D</option><option value="ang:frente">De frente</option><option value="ang:alto">De frente, do alto</option><option value="fixed">Três quartos</option><option value="ang:esquerda">Diagonal, lado do chimbal</option><option value="ang:direita">Diagonal, lado dos surdos</option><option value="ang:maosF">Mãos, de frente</option><option value="ang:maos">Mãos, por cima do ombro</option><option value="ang:costas">Por trás do baterista</option><option value="ang:pov">POV do baterista (de cima)</option><option value="ang:pes">Pés</option></optgroup></select></div>
       <div class="field"><label for="vdFmt">Formato</label><select id="vdFmt"><option value="h">Horizontal 16:9 (YouTube, TV)</option><option value="v">Vertical 9:16 (Reels, Stories, TikTok)</option></select></div>
       <div class="field" id="vdHandleF"><label for="vdHandle">Seu @ no vídeo<small>Aparece no rodapé e no final do vídeo vertical</small></label><input type="text" id="vdHandle" placeholder="@seuperfil" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
       <div class="field" id="vdScoreF"><label for="vdScore">Partitura no vídeo<small>Sem ela, o baterista ocupa a tela toda e a vista de cima fica num canto</small></label><input type="checkbox" id="vdScore"></div>
@@ -3920,7 +3920,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v68';
+const APP_VERSION = 'bateria-score-v69';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
@@ -6144,7 +6144,7 @@ function canvas_captureOk(scene) { return !!scene.ctx.canvas.captureStream; }
 
 /* ================= Tela "Vídeo com baterista" ================= */
 const UI = { plan: null, sheet: null, scene: null, prev: null, busy: false, cancel: false, last: null, lastUrl: null };
-const CUTS = ['auto', '1', '2', 'front', 'hands', 'fixed', 'view', 'ang:frente', 'ang:alto', 'ang:esquerda', 'ang:direita', 'ang:maosF', 'ang:maos', 'ang:costas', 'ang:pes'];
+const CUTS = ['auto', '1', '2', 'front', 'hands', 'fixed', 'view', 'ang:frente', 'ang:alto', 'ang:esquerda', 'ang:direita', 'ang:maosF', 'ang:maos', 'ang:costas', 'ang:pov', 'ang:pes'];
 const q = s => document.querySelector(s);
 function opts() {
   const sc = S.score;

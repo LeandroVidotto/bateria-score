@@ -1764,7 +1764,11 @@ cv.addEventListener('wheel', e => { e.preventDefault(); tween = null; const s = 
 
 // [guinada em graus, ângulo polar, distância]
 const VIEWS = {home: [-32, 1.2, 4.4], front: [0, 1.42, 4.2], q: [-45, 1.18, 4.2], left: [90, 1.4, 4], right: [-90, 1.4, 4], top: [0, .02, 4.6], rear: [180, 1.02, 3]};
-const VIEW_NAMES = [['', 'Câmera livre'], ['home', 'Vista inicial'], ['front', 'De frente'], ['q', 'Perspectiva 3/4'], ['left', 'Lado esquerdo'], ['right', 'Lado direito'], ['top', 'De cima'], ['rear', 'Visão do baterista'], ['hands', 'Perto das mãos']];
+const VIEW_NAMES = [['', 'Câmera livre'], ['home', 'Vista inicial'], ['front', 'De frente'], ['q', 'Perspectiva 3/4'], ['left', 'Lado esquerdo'], ['right', 'Lado direito'], ['top', 'De cima'], ['rear', 'Visão do baterista'], ['pov', 'POV do baterista (de cima)'], ['hands', 'Perto das mãos']];
+// POV: câmera acima da cabeça do baterista olhando para baixo, como um celular preso no alto (caixa embaixo, tons em
+// cima, chimbal à esquerda, surdo à direita, mãos e pernas aparecendo); pontos na bateria, giram junto com ela
+const POV = {P: V(.06, 2.1, -.8), T: V(.12, .6, -.28)};
+function povPT() { kit.updateMatrixWorld(true); return {p: kit.localToWorld(POV.P.clone()), t: kit.localToWorld(POV.T.clone())}; }
 let tween = null;
 function markView(k) { const s = E('b3View'); if (s.value !== k) s.value = k; }
 function flyTo(r, ph, th, tg, d) {
@@ -1774,6 +1778,13 @@ function flyTo(r, ph, th, tg, d) {
 }
 function goView(k) {
   if (k === 'hands') { focusCam(true); markView('hands'); return; }
+  if (k === 'pov') {
+    if (!kit) return;
+    setSpin(false);
+    const {p, t} = povPT(), sp = new THREE.Spherical().setFromVector3(p.clone().sub(t));
+    flyTo(sp.radius * (camera.aspect < .9 ? 1.12 : 1), sp.phi, sp.theta, t);
+    markView('pov'); return;
+  }
   const v = VIEWS[k]; if (!v) return;
   setSpin(false);
   flyTo(v[2] * (camera.aspect < .9 ? 1.25 : 1), v[1], rad(v[0] + S.turn), HOME);
@@ -2339,6 +2350,7 @@ const SHOT = {
 const WH3 = Object.assign({}, PIECE, {crossStick: 'caixa', bass: 'bumbo', hiHatPedal: 'pedal-chimbal', cowbellFoot: 'cowbell-pe'});
 function shotList(mode, f, feet, view) {
   if (mode === 'view' && view) return [{p: V(view.p[0], view.p[1], view.p[2]), t: V(view.t[0], view.t[1], view.t[2])}];
+  if (mode === 'ang:pov') { const o = povPT(); o.p.y += .4; o.p.z += .06; return [o]; }   // no vídeo, um pouco mais alto (sem mostrar a cabeça)
   const ang = mode && mode.startsWith('ang:') ? SHOT[mode.slice(4)] : null;
   if (f.parts) {
     const c = f.cam, T = f.foot ? 'feet' : 'focus';
