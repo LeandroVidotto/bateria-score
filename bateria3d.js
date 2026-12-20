@@ -1057,7 +1057,7 @@ function elbowAt(Sh, W0, m) {
 // (como girar uma maçaneta) em vez de o punho dobrar para cima. tw: 0 paralela, 1 tradicional (no meio: trocando)
 function tradC(c, tw) {
   const a = -.5 * tw, d0 = c.d0.clone().applyAxisAngle(Y_, a), h0 = c.h0.clone().applyAxisAngle(Y_, a);
-  return {P: c.P, d0, h0, roll: c.roll + 1.75 * tw};
+  return {P: c.P, d0, h0, roll: c.roll + 2.85 * tw};
 }
 function armPose(side, Sh, c, lf, lw, fwd, el) {
   const m = side ? -1 : 1;
