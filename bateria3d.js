@@ -48,6 +48,9 @@ const css = `
 #b3Panel .b3hint{position:absolute;left:10px;right:10px;bottom:6px;margin:0;font-size:12px;color:#9aa6b3;text-shadow:0 1px 3px #000;pointer-events:none}
 #b3Panel .b3toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:6px 12px;border-radius:16px;background:rgba(15,18,22,.88);border:1px solid #3a434e;font-size:14px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none}
 #b3Panel .b3toast.on{opacity:1}
+#b3Panel .b3pip{position:absolute;right:8px;bottom:26px;border:2px solid #d9b45a;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none}
+@media (max-width:520px){#b3Panel .b3vp.pipOn .b3hint{display:none}}
+#b3Panel .b3pip span{position:absolute;left:6px;top:4px;font-size:11px;font-weight:700;color:#fff;background:rgba(15,18,22,.75);padding:1px 6px;border-radius:8px}
 #b3Panel.full{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 #b3Panel.full .b3vp{flex:1;height:auto}
 #b3Panel .b3tecrow{display:flex;gap:6px;width:100%;align-items:center;flex-wrap:wrap}
@@ -74,9 +77,9 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
-<div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
+<div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
 const E = id => panel.querySelector('#' + id);
 const cv = E('b3Cv'), vp = panel.querySelector('.b3vp');
@@ -103,6 +106,9 @@ let dirty = 2;
 const poke = () => { dirty = 2; };
 const tmp = new THREE.Vector3(), sph = new THREE.Spherical(), UP = new THREE.Vector3(0, 1, 0);
 const V = (x, y, z) => new THREE.Vector3(x, y, z), V2 = (x, y) => new THREE.Vector2(x, y);
+const PIP = {on: true, cam: new THREE.PerspectiveCamera(40, 4 / 3, .05, 30), P: V(-.42, .42, -1.1), T: V(.18, .15, -.39),
+  parts: ['bumbo', 'pedal', 'chimbal', 'estante-chimbal', 'cowbell-pe', 'baterista'], hide: ['banco']};
+try { if (localStorage.getItem('bs-b3-pip') === '0') PIP.on = false; } catch (e) {}
 function getS() { sph.setFromVector3(tmp.subVectors(camera.position, controls.target)); return {r: sph.radius, ph: sph.phi, th: sph.theta}; }
 function setS(r, ph, th) {
   sph.set(clamp(r, .6, 9), clamp(ph, .02, 1.56), th);
@@ -2190,6 +2196,8 @@ function animate(dt) {
   E('b3Ver').setAttribute('aria-pressed', TEC.ver);
   E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; if (RIG && RIG.bands) RIG.bands.forEach(b => { b.visible = TEC.ver; }); poke(); };
   E('b3Spin').onclick = () => setSpin(!S.spin);
+  E('b3Pip').onclick = () => setPip(!PIP.on);
+  setPip(PIP.on);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
   E('b3Close').onclick = () => hide();
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && panel.classList.contains('full')) { panel.classList.remove('full'); E('b3Full').setAttribute('aria-pressed', 'false'); size(); } });
@@ -2208,6 +2216,40 @@ function size() {
 new ResizeObserver(size).observe(vp);
 const clock = new THREE.Clock();
 let raf = 0, lastTurn = -1, built = false, camReady = false;
+// câmera dos pés no canto (picture in picture): atrás e à direita do baterista, baixa, olhando os três pedais e os pés.
+// Aparece por cima de qualquer outra câmera; some quando o foco já é nos pés ou a tela é pequena demais
+function setPip(on) {
+  PIP.on = on; E('b3Pip').setAttribute('aria-pressed', on);
+  try { localStorage.setItem('bs-b3-pip', on ? '1' : '0'); } catch (e) {}
+  dirty = 2; poke();
+}
+function pipRect() {
+  const f = FOCUS.find(x => x.k === FOCUS_K), w = vp.clientWidth, h = vp.clientHeight;
+  if (!PIP.on || !kit || (f && f.foot) || w < 240 || h < 180) return null;
+  const pw = Math.round(Math.min(w * (w < 520 ? .42 : .3), 340)), ph = Math.round(pw * .75);
+  return {x: w - pw - 8, y: 26, w: pw, h: ph};
+}
+function renderPip() {
+  const r = pipRect(), box = E('b3PipBox');
+  vp.classList.toggle('pipOn', !!r);
+  if (!r) { if (!box.hidden) box.hidden = true; return; }
+  box.hidden = false; box.style.width = r.w + 'px'; box.style.height = r.h + 'px';
+  kit.updateMatrixWorld(true);
+  PIP.cam.position.copy(kit.localToWorld(PIP.P.clone())); PIP.cam.lookAt(kit.localToWorld(PIP.T.clone()));
+  PIP.cam.aspect = r.w / r.h; PIP.cam.updateProjectionMatrix();
+  // as peças dos pés aparecem mesmo quando o foco esconde o resto
+  const shown = [];
+  PIP.parts.forEach(k => { const p = PART[k]; if (p && !p.obj.visible) { p.obj.visible = true; shown.push(p); } });
+  const hid = []; PIP.hide.forEach(k => { const p = PART[k]; if (p && p.obj.visible) { p.obj.visible = false; hid.push(p); } });
+  roomCull(PIP.cam);
+  renderer.setScissorTest(true);
+  renderer.setViewport(r.x, r.y, r.w, r.h); renderer.setScissor(r.x, r.y, r.w, r.h);
+  renderer.render(scene, PIP.cam);
+  renderer.setScissorTest(false);
+  renderer.setViewport(0, 0, vp.clientWidth, vp.clientHeight);
+  shown.forEach(p => { p.obj.visible = false; }); hid.forEach(p => { p.obj.visible = true; });
+  roomCull(camera);
+}
 function frame() {
   raf = 0;
   if (panel.hidden) return;
@@ -2223,6 +2265,7 @@ function frame() {
   dirty--;
   roomCull(camera);
   renderer.render(scene, camera);
+  renderPip();
 }
 function show() {
   panel.hidden = false;
@@ -2409,6 +2452,6 @@ function camView() {
   const q = new THREE.Quaternion().setFromAxisAngle(UP, -rad(S.turn));
   return {p: camera.position.clone().applyQuaternion(q).toArray(), t: controls.target.clone().applyQuaternion(q).toArray()};
 }
-return {show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
+return {show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
 }
 })();
