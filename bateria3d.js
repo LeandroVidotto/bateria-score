@@ -1610,7 +1610,8 @@ function build() {
   ].forEach(([k, name, R, bR, bH, pos, tilt, snd, base, angs, ex]) => {
     const ch = k === 'china', c = ch ? china(R, bR, bH) : cymbal(R, bR, bH, true);
     c.position.copy(pos); c.rotation.set(tilt[0], tilt[1], tilt[2]);
-    add(k, name, 'pratos', c, ex, snd, 'cym', {c: c.userData.c, R});
+    // a condução é pesada e fica firme na estante: balança pouco, mais devagar, e para logo (só vibra no toque)
+    add(k, name, 'pratos', c, ex, snd, 'cym', k === 'conducao' ? {c: c.userData.c, R, amp: .2, wf: 10, dec: 4.2, cap: .7} : {c: c.userData.c, R});
     const st = new THREE.Group();
     cymStand(st, base, pos, angs, ch ? bH : 0);
     add(k + '-estante', 'Estante', 'ferragens', st, [ex[0], 0, ex[2]]);
@@ -1645,9 +1646,10 @@ function hits(dt) {
       p.drum.userData.body.scale.setScalar(1 + .04 * p.hit);
       if (p.beater && !LIVE.bl) { p.beater.rotation.x = -.35 + .62 * p.hit; }
     } else if (p.kind === 'cym') {
-      p.hit *= Math.exp(-dt * 1.6);
-      p.c.rotation.x = .14 * (p.amp || 1) * p.hit * Math.sin(p.age * 20);
-      p.c.rotation.z = .07 * (p.amp || 1) * p.hit * Math.cos(p.age * 15);
+      p.hit *= Math.exp(-dt * (p.dec || 1.6));
+      const w = p.wf || 20, a = (p.amp || 1) * Math.min(p.hit, p.cap || 9);
+      p.c.rotation.x = .14 * a * Math.sin(p.age * w);
+      p.c.rotation.z = .07 * a * Math.sin(p.age * w * .75);
     } else if (p.kind === 'bell') {
       p.hit *= Math.exp(-dt * 7);
       p.c.rotation.x = .1 * p.hit * Math.sin(p.age * 38);
@@ -2123,6 +2125,8 @@ function flashHits(a, b, ev) {
     if (n.t <= a) continue;
     if (n.t > b) break;
     const p = PART[n.key]; if (!p) continue;
+    // prato ainda balançando: o toque seguinte soma sem reiniciar o movimento (nada de tranco a cada nota)
+    if (p.kind === 'cym' && p.hit > .05) { p.hit = Math.min(Math.max(p.hit, clamp(n.v, .2, 1.2)), p.hit + .25); continue; }
     p.hit = Math.max(p.hit, clamp(n.v, .2, 1.2)); p.age = 0;
   }
 }
