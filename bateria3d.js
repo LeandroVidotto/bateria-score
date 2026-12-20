@@ -1056,11 +1056,11 @@ function elbowAt(Sh, W0, m) {
 // a direita e para cima e a baqueta cruzando mais para a direita e mais deitada; o golpe vem da rotação do antebraço
 // (como girar uma maçaneta) em vez de o punho dobrar para cima. tw: 0 paralela, 1 tradicional (no meio: trocando)
 function tradC(c, tw) {
-  const a = -.3 * tw, d0 = c.d0.clone().applyAxisAngle(Y_, a), h0 = c.h0.clone().applyAxisAngle(Y_, a);
+  const a = -.16 * tw, d0 = c.d0.clone().applyAxisAngle(Y_, a), h0 = c.h0.clone().applyAxisAngle(Y_, a);
   // a ponta desce mais (a baqueta fica mais inclinada, com a ponta de trás mais alta, como na foto de frente)
   const ax = new THREE.Vector3().crossVectors(d0, Y_).normalize();
   d0.applyAxisAngle(ax, -.18 * tw); h0.applyAxisAngle(ax, -.18 * tw);
-  return {P: c.P, d0, h0, roll: c.roll + 2.85 * tw};
+  return {P: c.P, d0, h0, roll: c.roll + 2.4 * tw};
 }
 function armPose(side, Sh, c, lf, lw, fwd, el) {
   const m = side ? -1 : 1;
