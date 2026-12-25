@@ -821,6 +821,7 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action
   </div></div>
 </div>
 
+<script src="metodo-vinnie.js"></script>
 <script>
 (() => {
 'use strict';
@@ -1692,7 +1693,7 @@ function drawSystem(ctx, score, s, o) {
       const hasAcc = idx.some(i => !isRest(m.events[i]) && m.events[i].accent !== 'none');
       let yy = (tips.length ? Math.min(...tips) : top - 3.5 * sp) - sp * 1.2;
       if (hasAcc) yy = Math.min(yy, top - 7.3 * sp);
-      const label = String(t.actual);
+      const label = String(t.label || t.actual);
       ctx.font = font; const tw = ctx.measureText(label).width;
       const cxm = (x1 + x2) / 2;
       const fully = bgs.some(g => g.length === idx.length && g.every((v, k) => v === idx[k]));
@@ -2109,7 +2110,8 @@ function buildTimeline(score, o) {
   let from = order.indexOf(o.from || 0); if (from < 0) from = 0;
   const whole = 4 * 60 / (o.bpm || scoreBpm(score));
   const items = [], clicks = []; let t = 0;
-  const beatsOf = m => beamGroupLengths(m.time).map(l => fval(l) * whole);
+  const wOf = m => whole / (m.tf || 1);   // modulação métrica: o compasso pode ter outro andamento
+  const beatsOf = m => beamGroupLengths(m.time).map(l => fval(l) * wOf(m));
   if (o.countIn) { beatsOf(score.measures[order[from]]).forEach((b, k) => { clicks.push({ t, strong: k === 0, count: true }); t += b; }); }
   const start = t;
   let prevNotes = null, prevTie = false;
@@ -2121,12 +2123,12 @@ function buildTimeline(score, o) {
       const mStart = t, nb = barsOf(m);
       if (o.metro) { let ct = mStart; for (let b = 0; b < nb; b++) beatsOf(m).forEach((bt, k) => { clicks.push({ t: ct, strong: k === 0 }); ct += bt; }); }
       (src && !src.simile ? src.events : []).forEach((e, k) => {
-        const d = fval(dur(e)) * whole;
+        const d = fval(dur(e)) * wOf(m);
         items.push({ t, d, e, ref: { m: mi, i: m.simile ? -1 : k }, skip: prevTie && prevNotes ? prevNotes : [] });
         prevNotes = e.notes.map(n => n.inst); prevTie = !!e.tie;
         t += d;
       });
-      const mLen = fval(cap(m.time)) * whole * nb;
+      const mLen = fval(cap(m.time)) * wOf(m) * nb;
       if (t < mStart + mLen - 1e-6) { items.push({ t, d: mStart + mLen - t, e: null, ref: { m: mi, i: -1 }, skip: [] }); t = mStart + mLen; }
     }
   }
@@ -3920,7 +3922,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v77';
+const APP_VERSION = 'bateria-score-v78';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
@@ -4011,7 +4013,34 @@ function exlParseTime(s) {
   if (s === 'C|') return { beats: 2, unit: 2, symbol: 'cut' };
   return m ? { beats: +m[1], unit: +m[2], symbol: 'numeric' } : { beats: 4, unit: 4, symbol: 'numeric' };
 }
+// Compasso escrito figura por figura (método Vinnie): "~7/4 *1.5 #texto {11:8:8:11:8 8:sn>/R 8.:hh+bd } 4r | 4:hp ..."
+// *n = andamento multiplicado · #texto = aviso em cima · {a:b:figura:rótulo ... } = quiáltera · depois de "|" = linha de percussão (pés)
+function exlRaw(src, uidf) {
+  const C = { hh: 'hiHat', sn: 'snare', bd: 'bass', hp: 'hiHatPedal', t1: 'tom1', ft: 'floorTom', rd: 'ride', rb: 'rideBell', cr: 'crash' };
+  const [head, low] = src.slice(1).split(' | '), tk = head.trim().split(/\s+/), time = exlParseTime(tk.shift());
+  const m = { id: uidf(), time, events: [], alt: [], repeatStart: false, repeatEnd: false, repeatTimes: 2, volta: 0, voltaText: '', label: '', simile: false, kind: '', restBars: 0,
+    navStart: '', navEnd: '', fillMark: false, textBefore: null };
+  let txt = '';
+  const read = list => {
+    const out = []; let tup = null;
+    list.forEach(t => {
+      if (t[0] === '*') { m.tf = +t.slice(1); return; }
+      if (t[0] === '#') { txt = t.slice(1).replace(/_/g, ' '); return; }
+      if (t[0] === '{') { const [a, b, u, ...l] = t.slice(1).split(':'); const lb = l.join(':').replace(/_/g, ' '); tup = { gid: uidf(), actual: +a, normal: +b, unit: +u }; if (lb && lb !== '0') tup.label = lb; return; }
+      if (t === '}') { tup = null; return; }
+      const x = t.match(/^(\d+)(\.*)(r|:([^>/]+)(>)?(?:\/([RL]))?)$/); if (!x) throw new Error('figura: ' + t);
+      out.push({ id: uidf(), value: +x[1], dots: x[2].length, notes: x[4] ? x[4].split('+').map(c => ({ inst: C[c.replace(/[()]/g, '')], ghost: c[0] === '(' })) : [], tuplet: tup,
+        accent: x[5] ? 'accent' : 'none', ornament: 'none', sticking: x[6] || 'none', tie: false, dyn: '', choke: false, text: '' });
+    });
+    return out;
+  };
+  m.events = read(tk);
+  if (txt && m.events[0]) m.events[0].text = txt;
+  if (low) { m.alt = read(low.trim().split(/\s+/)); m.perc = true; }
+  return m;
+}
 function exlMeasure(src, prevTime, uidf) {
+  if (src[0] === '~') return exlRaw(src, uidf);
   const tok = String(src).trim().split(/\s+/);
   const o = { lanes: {}, flags: {} };
   tok.forEach(t => {
@@ -4120,15 +4149,15 @@ function exlScore(method, lesson, only) {
     else a.textBefore = { title: ex.t, body: ex.b || '', newPage: !!ex.np };
     if (ex.rep && ex.rep > 1 && !measures.slice(first).some(m => m.repeatStart || m.repeatEnd)) { a.repeatStart = true; b.repeatEnd = true; b.repeatTimes = ex.rep; }
   });
-  const single = lesson.staff === 'single';
+  const single = lesson.staff === 'single', perc = measures.some(m => m.perc), bpm = (only != null && lesson.ex[only].bpm) || lesson.bpm || 80;
   return {
-    id: uidf(), title: only != null ? lesson.ex[only].t.replace(/^\d+\.\s+/, '') || lesson.title : lesson.title,
+    id: uidf(), title: only != null ? lesson.ex[only].t.replace(/^\d+\.(\d+)?\s+/, '') || lesson.title : lesson.title,
     subtitle: [method.short || method.title, only != null ? lesson.title : '', lesson.by || ''].filter(Boolean).join(' · '),
-    author: 'Exercícios originais · Bateria Score', tempo: lesson.bpm || 80, playBpm: lesson.bpm || 80, perLine: lesson.perLine || 0,
-    paper: 'a4', sticking: 'rl', clef: 'perc', countBars: false, modified: Date.now(),
+    author: method.credit || 'Exercícios originais · Bateria Score', tempo: bpm, playBpm: bpm, perLine: lesson.perLine || 0,
+    paper: 'a4', sticking: method.stk || 'rl', clef: 'perc', countBars: false, modified: Date.now(),
     playback: { metro: lesson.metro !== false, loop: only != null, countIn: true },
     intro: only != null ? '' : (lesson.intro || ''),
-    staff: single ? { type: 'single', inst: 'snare', active: 'kit', pos: 'above' } : { type: 'kit', inst: 'snare', active: 'kit', pos: 'above' },
+    staff: perc ? { type: 'both', inst: 'multi', active: 'kit', pos: 'above', only: true } : single ? { type: 'single', inst: 'snare', active: 'kit', pos: 'above' } : { type: 'kit', inst: 'snare', active: 'kit', pos: 'above' },
     exRef: { method: method.id, lesson: lesson.id, only: only == null ? null : only },
     tec: lesson.tec || exlGuessTec(lesson),
     measures
@@ -4503,6 +4532,8 @@ const LESSONS = [
 
 /* Curso para iniciantes dentro de "Exercícios prontos" (lições escritas no formato das lições prontas acima) */
 const WYLIE_REFS = ["Lesson 1 — Getting Started e Grips and Strokes", "Lesson 2 — Music Reading Basics", "Lesson 3 — Coordination", "Lesson 4 — 8th Notes", "Lesson 5 — Playing the Toms", "Lesson 6 — Ties and Rests", "Lesson 7 — New Strokes", "Lesson 8 — Drum Fills", "Lesson 9 — More Grooves and Fills", "Lesson 10 — Musical Form", "Lesson 11 — 16th Notes", "Lesson 12 — New Rhythms", "Lesson 13 — 16th-note Fills", "Lesson 14 — Triplets", "Lesson 15 — Jazz Drumming", "Lesson 16 — The Shuffle", "Lesson 17 — New Meters", "Encore #1 e Encore #2"];
+// Método Vinnie Colaiuta: vem do arquivo metodo-vinnie.js, carregado antes
+if (window.METODO_VINNIE && !EXLIB.methods.some(m => m.id === 'vinnie')) { EXLIB.cats.unshift(['vinnie', 'Método Vinnie Colaiuta']); EXLIB.methods.unshift(window.METODO_VINNIE); }
 (function addWylie() {
   if (typeof EXLIB === 'undefined' || EXLIB.methods.some(m => m.id === 'wylie')) return;
   if (!EXLIB.cats.some(c => c[0] === 'inic')) EXLIB.cats.unshift(['inic', 'Primeiros passos']);
@@ -4572,7 +4603,7 @@ function renderExLib() {
       html += `<div class="group"><h3>${escHtml(cname)}</h3>` + ms.map(m => `<button class="ex-card" data-m="${m.id}"><b>${escHtml(m.short)}</b><span class="by">${m.kind === 'colecao' ? 'Coletânea de artigos de vários autores' : escHtml(m.author)} · ${m.lessons.length} lições · ${exExCount(m)} exercícios</span>${(m.focus || []).length ? `<span class="chips">${m.focus.map(f => `<i>${escHtml(f)}</i>`).join('')}</span>` : ''}</button>`).join('') + '</div>';
     });
     if (!EXLIB.methods.some(match)) html += '<div class="group"><div class="empty">Nada encontrado com esse termo.</div></div>';
-    html += '<p class="hint">Todos os exercícios foram escritos para este app a partir dos conceitos de cada método ou artigo: não são cópias dos livros. As referências de página ajudam a estudar junto com o original.</p>';
+    html += '<p class="hint">Fora as transcrições indicadas no método do Vinnie Colaiuta, todos os exercícios foram escritos para este app a partir dos conceitos de cada método ou artigo: não são cópias dos livros. As referências de página ajudam a estudar junto com o original.</p>';
     body.innerHTML = html;
     const qi = $('#exQ');
     qi.oninput = () => { EXV.q = qi.value; const pos = qi.selectionStart; renderExLib(); const n = $('#exQ'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} };
@@ -4594,7 +4625,7 @@ function renderExLib() {
       ${open ? '<div class="ex-list">' + l.ex.map((x, xi) => `<div class="ex-row"><button class="ex-x" data-act="one" data-l="${l.id}" data-x="${xi}"><b>${escHtml(x.t)}</b>${x.b ? `<span>${escHtml(x.b)}</span>` : ''}</button><button class="mini" data-act="oneplay" data-l="${l.id}" data-x="${xi}" aria-label="Ouvir em repetição">${exIco.loop}</button></div>`).join('') + '</div>' : ''}
     </div>`;
   });
-  html += `<p class="hint">Guia de estudo não oficial para ${escHtml(m.book)}. Os exercícios são originais deste app${col ? ', escritos a partir das ideias de cada artigo' : ''}; use o livro para o conteúdo completo.</p>`;
+  html += m.own ? `<p class="hint">Fontes: ${escHtml(m.book)}. As transcrições vieram do som das gravações: ritmo medido, mãos sugeridas.</p>` : `<p class="hint">Guia de estudo não oficial para ${escHtml(m.book)}. Os exercícios são originais deste app${col ? ', escritos a partir das ideias de cada artigo' : ''}; use o livro para o conteúdo completo.</p>`;
   body.innerHTML = html;
 }
 // Abre uma lição (ou um exercício só) na partitura, como exemplo: editar cria uma cópia sua
@@ -4646,13 +4677,13 @@ function exCover(m, toc, P, scale) {
   ctx.font = 'bold 30px Georgia, "Times New Roman", serif';
   words.forEach(w => { const t = line ? line + ' ' + w : w; if (ctx.measureText(t).width > P.w - 2 * mg) { lines.push(line); line = w; } else line = t; });
   lines.push(line); lines.forEach(t => { ctx.fillText(t, P.w / 2, y); y += 38; });
-  ctx.font = '14px Georgia, serif'; ctx.fillText(col ? 'Exercícios originais inspirados nos artigos da coletânea' : 'Exercícios originais inspirados no método de ' + m.author, P.w / 2, y + 2); y += 46;
+  ctx.font = '14px Georgia, serif'; ctx.fillText(col ? 'Exercícios originais inspirados nos artigos da coletânea' : (m.own ? m.author : 'Exercícios originais inspirados no método de ' + m.author), P.w / 2, y + 2); y += 46;
   ctx.fillRect(P.w / 2 - 40, y, 80, 1.2); y += 26;
   const footer = (cx) => {
     const fy = P.h - mg - 40;
     cx.font = 'italic 9.5px Georgia, serif'; cx.textAlign = 'center'; cx.fillStyle = '#444';
-    cx.fillText(`Guia de estudo não oficial para ${m.book}.`, P.w / 2, fy);
-    cx.fillText('Os exercícios foram escritos para o Bateria Score e não reproduzem o conteúdo do livro.', P.w / 2, fy + 13);
+    cx.fillText(m.own ? 'Transcrições curtas e estudos feitos a partir de gravações: ritmo medido, mãos sugeridas.' : `Guia de estudo não oficial para ${m.book}.`, P.w / 2, fy);
+    cx.fillText(m.own ? 'Livros e gravações de referência estão citados em cada lição.' : 'Os exercícios foram escritos para o Bateria Score e não reproduzem o conteúdo do livro.', P.w / 2, fy + 13);
     cx.fillStyle = INK;
   };
   if (toc.length <= EX_TOC_ON_COVER) {
