@@ -48,9 +48,6 @@ const css = `
 #b3Panel .b3hint{position:absolute;left:10px;right:10px;bottom:6px;margin:0;font-size:12px;color:#9aa6b3;text-shadow:0 1px 3px #000;pointer-events:none}
 #b3Panel .b3toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:6px 12px;border-radius:16px;background:rgba(15,18,22,.88);border:1px solid #3a434e;font-size:14px;font-weight:700;opacity:0;transition:opacity .2s;pointer-events:none}
 #b3Panel .b3toast.on{opacity:1}
-#b3Panel .b3glb{position:absolute;left:8px;bottom:26px;display:flex;gap:4px;align-items:center;background:rgba(15,18,22,.82);border:1px solid #3a434e;border-radius:10px;padding:4px 6px;font-size:12px;color:#dfe6ee;max-width:calc(100% - 16px)}
-#b3Panel .b3glb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
-#b3Panel .b3glb button{padding:3px 8px;font-size:12px}
 #b3Panel .b3pip{position:absolute;right:8px;bottom:26px;border:2px solid #d9b45a;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,.6);pointer-events:none}
 @media (max-width:520px){#b3Panel .b3vp.pipOn .b3hint{display:none}}
 #b3Panel .b3pip span{position:absolute;left:6px;top:4px;font-size:11px;font-weight:700;color:#fff;background:rgba(15,18,22,.75);padding:1px 6px;border-radius:8px}
@@ -80,9 +77,9 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Glb" aria-label="Carregar um kit 3D em arquivo .glb">📦 Kit .GLB</button><input type="file" id="b3GlbIn" accept=".glb,.gltf,model/gltf-binary" hidden></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
-<div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3glb" id="b3GlbBar" hidden><span id="b3GlbName"></span><button id="b3GlbRot" aria-label="Girar o kit 90 graus">↻ 90°</button><button id="b3GlbMin" aria-label="Diminuir o kit">−</button><button id="b3GlbMax" aria-label="Aumentar o kit">+</button><button id="b3GlbOff" aria-label="Tirar o kit carregado e voltar ao kit do app">✕</button></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
+<div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
 const E = id => panel.querySelector('#' + id);
 const cv = E('b3Cv'), vp = panel.querySelector('.b3vp');
@@ -1730,68 +1727,6 @@ function build() {
   PARTS.forEach(p => { if (p.key !== 'baterista') mergeStatic(p.obj); });
 
   applyVis();
-  glbAttach();
-}
-
-/* ---------- kit 3D do usuário (.glb): troca o visual da bateria; o baterista e o banco continuam ---------- */
-// O arquivo fica guardado no aparelho (IndexedDB) e volta sozinho na próxima vez. O kit é encaixado no lugar e no
-// tamanho da bateria do app; ↻ gira de 90 em 90 graus (cada arquivo vem virado para um lado) e −/+ ajustam o tamanho.
-const GLB = {scene: null, obj: null, rot: 0, sc: 1, name: '', on: false, tried: false};
-const GLB_KEEP = new Set(['baterista', 'banco']);
-const glbHide = k => GLB.on && GLB.scene && !GLB_KEEP.has(k);
-function glbDB(mode, fn) {
-  return new Promise((res, rej) => {
-    const r = indexedDB.open('bs-kit3d', 1);
-    r.onupgradeneeded = () => r.result.createObjectStore('f');
-    r.onerror = () => rej(r.error);
-    r.onsuccess = () => { const tx = r.result.transaction('f', mode), q = fn(tx.objectStore('f')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); };
-  });
-}
-function glbLib() {
-  if (THREE.GLTFLoader) return Promise.resolve();
-  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'gltfloader.js'; sc.onload = res; sc.onerror = () => rej(new Error('gltfloader.js')); document.head.appendChild(sc); });
-}
-async function glbLoad(buf, name, save) {
-  await glbLib();
-  const gltf = await new Promise((res, rej) => new THREE.GLTFLoader().parse(buf, '', res, rej));
-  GLB.scene = gltf.scene; GLB.name = name; GLB.on = true;
-  GLB.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
-  if (save) { await glbDB('readwrite', st => st.put({buf, name}, 'kit')); glbSaveOpt(); }
-  glbAttach();
-}
-function glbSaveOpt() { glbDB('readwrite', st => st.put({rot: GLB.rot, sc: GLB.sc}, 'opt')).catch(() => {}); }
-function glbKitBox() {
-  kit.updateMatrixWorld(true);
-  const b = new THREE.Box3(), inv = kit.matrixWorld.clone().invert();
-  PARTS.forEach(p => { if (!GLB_KEEP.has(p.key)) b.union(new THREE.Box3().setFromObject(p.obj).applyMatrix4(inv)); });
-  return b;
-}
-function glbAttach() {
-  if (GLB.obj && GLB.obj.parent) GLB.obj.parent.remove(GLB.obj);
-  GLB.obj = null;
-  const bar = E('b3GlbBar');
-  if (bar) bar.hidden = !GLB.on;
-  if (GLB.on && kit && GLB.scene) {
-    const kb = glbKitBox(), m = GLB.scene, g = new THREE.Group();
-    m.position.set(0, 0, 0); m.rotation.set(0, GLB.rot * Math.PI / 2, 0); m.scale.setScalar(1); g.add(m); g.updateMatrixWorld(true);
-    let mb = new THREE.Box3().setFromObject(m);
-    const ks = kb.getSize(V(0, 0, 0)), ms = mb.getSize(V(0, 0, 0));
-    m.scale.setScalar(Math.max(ks.x, ks.z) / Math.max(ms.x, ms.z, 1e-6) * GLB.sc); g.updateMatrixWorld(true);
-    mb = new THREE.Box3().setFromObject(m);
-    const kc = kb.getCenter(V(0, 0, 0)), mc = mb.getCenter(V(0, 0, 0));
-    m.position.set(kc.x - mc.x, kb.min.y - mb.min.y, kc.z - mc.z);
-    kit.add(g); GLB.obj = g;
-    E('b3GlbName').textContent = GLB.name;
-  }
-  applyVis();
-}
-async function glbRestore() {
-  if (GLB.tried) return; GLB.tried = true;
-  try {
-    const f = await glbDB('readonly', st => st.get('kit')); if (!f) return;
-    const o = await glbDB('readonly', st => st.get('opt')); if (o) { GLB.rot = o.rot | 0; GLB.sc = o.sc || 1; }
-    await glbLoad(f.buf, f.name, false);
-  } catch (e) { /* sem kit guardado */ }
 }
 function hits(dt) {
   let on = false;
@@ -1826,7 +1761,7 @@ function hits(dt) {
   return on;
 }
 function applyVis() {
-  PARTS.forEach(p => { p.obj.visible = glbHide(p.key) ? false : FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
+  PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
   if (DECOR) DECOR.visible = !FOCUS_SET;
   if (RIG) poseRig(restSt());
   poke();
@@ -2379,17 +2314,6 @@ function animate(dt) {
   E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; if (RIG && RIG.bands) RIG.bands.forEach(b => { b.visible = TEC.ver; }); poke(); };
   E('b3Spin').onclick = () => setSpin(!S.spin);
   E('b3Pip').onclick = () => setPip(!PIP.on);
-  E('b3Glb').onclick = () => E('b3GlbIn').click();
-  E('b3GlbIn').onchange = async ev => {
-    const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
-    toast('Carregando ' + f.name + '…');
-    try { GLB.rot = 0; GLB.sc = 1; await glbLoad(await f.arrayBuffer(), f.name, true); toast('Kit 3D: ' + f.name + ' (↻ gira, −/+ ajusta o tamanho)'); }
-    catch (e) { toast('Não consegui abrir esse arquivo. Use um .glb (glTF binário, com as texturas dentro).'); }
-  };
-  E('b3GlbRot').onclick = () => { GLB.rot = (GLB.rot + 1) % 4; glbSaveOpt(); glbAttach(); };
-  E('b3GlbMin').onclick = () => { GLB.sc = Math.max(.5, GLB.sc / 1.06); glbSaveOpt(); glbAttach(); };
-  E('b3GlbMax').onclick = () => { GLB.sc = Math.min(2, GLB.sc * 1.06); glbSaveOpt(); glbAttach(); };
-  E('b3GlbOff').onclick = () => { GLB.on = false; GLB.scene = null; glbDB('readwrite', st => { st.delete('kit'); return st.delete('opt'); }).catch(() => {}); glbAttach(); toast('Voltou o kit do app'); };
   setPip(PIP.on);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
   E('b3Close').onclick = () => hide();
@@ -2432,7 +2356,7 @@ function renderPip() {
   PIP.cam.aspect = r.w / r.h; PIP.cam.updateProjectionMatrix();
   // as peças dos pés aparecem mesmo quando o foco esconde o resto
   const shown = [];
-  PIP.parts.forEach(k => { const p = PART[k]; if (p && !p.obj.visible && !glbHide(k)) { p.obj.visible = true; shown.push(p); } });
+  PIP.parts.forEach(k => { const p = PART[k]; if (p && !p.obj.visible) { p.obj.visible = true; shown.push(p); } });
   const hid = []; PIP.hide.forEach(k => { const p = PART[k]; if (p && p.obj.visible) { p.obj.visible = false; hid.push(p); } });
   roomCull(PIP.cam);
   renderer.setScissorTest(true);
@@ -2474,7 +2398,6 @@ function show() {
     setTimeout(() => {
       try {
         if (!kit) build();
-        glbRestore();
         camReady = true;
         setFocus(FOCUS_K, false);
         setS(camera.aspect < .9 ? 5.5 : 4.4, VIEWS.home[1], rad(VIEWS.home[0]));
@@ -2591,7 +2514,7 @@ function film(o) {
   const W1 = o.w || 800, H1 = o.h || 450, W2 = o.tw || 480, H2 = o.th || 300, TY = o.ty || 40;
   FILM = {};
   FOCUS_SET = f.parts ? new Set([...f.parts, 'banco', 'baterista']) : null;
-  PARTS.forEach(p => { p.obj.visible = glbHide(p.key) ? false : FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
+  PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
   if (DECOR) DECOR.visible = !FOCUS_SET;
   turn.rotation.y = 0;
   PM.top.map = stageTex();
