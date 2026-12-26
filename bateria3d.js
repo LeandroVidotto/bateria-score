@@ -180,7 +180,7 @@ function woodTex() {
       const w = fbm(px + 1.8 * qx, py + 1.8 * qy, NX), ww = fbm(px * 3 + 7, py * 3, NX * 3);
       const fig = .5 + .5 * Math.sin((fy * 7 + w * 3.6 + qx * 1.2) * TAU), fine = .5 + .5 * Math.sin((fy * 46 + w * 12 + ww * 5) * TAU);
       const bur = fbm(px * 5.5 + 2.6 * qx, py * 5.5 + 2.6 * qy, NX * 5.5), eye = Math.pow(Math.abs(Math.sin((bur * 9 + w * 4) * TAU * .5)), 6);
-      let k = .44 + .08 * fig + .05 * fine + .6 * (w - .5) + .2 * (ww - .5) + .42 * (bur - .5) - .16 * eye;
+      let k = .42 + .16 * fig + .07 * fine + .5 * (w - .5) + .12 * (ww - .5) + .12 * (bur - .5) - .04 * eye;   // figura flameada, pouca raiz
       k = Math.max(0, Math.min(1, k));
       const r = 50 + 136 * k, gg = 36 + 114 * k, bl = 25 + 85 * k;
       const o = (y * W + x) * 4;
@@ -356,6 +356,55 @@ function blobTex() {
 
 /* ---------- materiais ---------- */
 const WOOD = woodTex();
+// microrrelevo procedural no próprio shader (sem textura nem UV): o padrão vive no espaço do objeto antes do
+// esqueleto, então acompanha o corpo. Tecido: dobras largas com vinco mais escuro, malha da camiseta e sarja
+// diagonal do jeans (some de longe, para não cintilar). Pele: poros finos e leve variação de brilho.
+const MS_GLSL = `
+varying vec3 vOP;
+float msH(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float msN(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(msH(i), msH(i + vec3(1,0,0)), f.x), mix(msH(i + vec3(0,1,0)), msH(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(msH(i + vec3(0,0,1)), msH(i + vec3(1,0,1)), f.x), mix(msH(i + vec3(0,1,1)), msH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float msF(vec3 p){ return .55 * msN(p) + .3 * msN(p * 2.07 + 3.1) + .15 * msN(p * 4.3 + 7.7); }
+vec3 msBump(vec3 sp, vec3 sn, float h, float fd){
+  vec3 sx = dFdx(sp), sy = dFdy(sp), r1 = cross(sy, sn), r2 = cross(sn, sx);
+  float det = dot(sx, r1) * fd; vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * sn - g); }
+`;
+function microSurf(mat, kind) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOP = position;');
+    let body;
+    if (kind === 'cloth') body = `
+  {
+    float px = length(fwidth(vOP));
+    float jean = ${mat.vertexColors ? 'step(1.7, vColor.b / max(vColor.r, .001))' : '0.0'};
+    // dobras macias: faixas quase horizontais (o tecido franze na cintura, no cotovelo e no joelho), sem vincos riscados
+    float wn = msF(vOP * vec3(11.0, 30.0, 11.0) + vec3(0.0, msN(vOP * 6.0) * 1.5, 0.0));
+    float h = (wn - .5) * .0016;
+    // trama: malha na camiseta, sarja na diagonal no jeans
+    float fine = clamp(1.0 - (px - .0006) / .0012, 0.0, 1.0);
+    float knit = sin(vOP.y * 2400.0) * .5 + sin((vOP.x + vOP.z) * 1700.0) * .5;
+    float twill = sin((vOP.y * 1.0 + (vOP.x - vOP.z) * .7) * 2600.0);
+    h += fine * mix(knit * .00002, twill * .00005, jean);
+    normal = msBump(-vViewPosition, normal, h, faceDirection);
+    diffuseColor.rgb *= 1.0 + .16 * (wn - .5);
+  }`;
+    else body = `
+  {
+    float px = length(fwidth(vOP)), fine = clamp(1.0 - (px - .0004) / .001, 0.0, 1.0);
+    float po = msN(vOP * 900.0), bl = msF(vOP * 60.0);
+    float h = fine * (po - .5) * .00004 + (bl - .5) * .00012;
+    normal = msBump(-vViewPosition, normal, h, faceDirection);
+    roughnessFactor = clamp(roughnessFactor + .1 * (bl - .5) + .05 * (po - .5), .3, 1.0);
+    diffuseColor.rgb *= 1.0 + .05 * (bl - .5);
+  }`;
+    sh.fragmentShader = MS_GLSL + sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + body);
+  };
+  mat.customProgramCacheKey = () => 'ms-' + kind + (mat.vertexColors ? 'v' : '');
+  mat.needsUpdate = true;
+  return mat;
+}
 const M = {
   wood: new THREE.MeshPhysicalMaterial({map: WOOD.map, bumpMap: WOOD.bump, bumpScale: .0015, roughness: .18, metalness: .08, clearcoat: .85, clearcoatRoughness: .12}),
   woodHoop: new THREE.MeshPhysicalMaterial({map: WOOD.map, bumpMap: WOOD.bump, bumpScale: .0015, roughness: .18, metalness: .08, clearcoat: .85, clearcoatRoughness: .12, side: THREE.DoubleSide}),
@@ -374,7 +423,7 @@ const M = {
   micBody: new THREE.MeshStandardMaterial({color: C(0x1a1b1e), metalness: .7, roughness: .3}),
   grille: new THREE.MeshStandardMaterial({color: C(0xb9bec6), metalness: .9, roughness: .45}),
   snareBot: new THREE.MeshStandardMaterial({map: headTex('bot'), roughness: .45, metalness: .35}),
-  bronze: new THREE.MeshStandardMaterial({map: CYM.map, bumpMap: CYM.bump, bumpScale: .003, metalness: .68, roughness: .3, emissive: C(0xffffff), emissiveMap: CYM.map, emissiveIntensity: .16, side: THREE.DoubleSide}),
+  bronze: new THREE.MeshStandardMaterial({map: CYM.map, bumpMap: CYM.bump, bumpScale: .003, metalness: .82, roughness: .24, envMapIntensity: 1.25, emissive: C(0xffffff), emissiveMap: CYM.map, emissiveIntensity: .07, side: THREE.DoubleSide}),
   rubber: new THREE.MeshStandardMaterial({color: C(0x101113), roughness: .9}),
   cowbell: new THREE.MeshStandardMaterial({color: C(0x1b1c1f), metalness: .6, roughness: .38, side: THREE.DoubleSide}),
   felt: new THREE.MeshStandardMaterial({color: C(0x1c1c1e), roughness: 1}),
@@ -409,6 +458,7 @@ const M = {
   collar: new THREE.MeshStandardMaterial({color: C(0x34373d), roughness: .92}),
   badgeIn: new THREE.MeshStandardMaterial({color: C(0x2a2620), metalness: .5, roughness: .35})
 };
+microSurf(M.body, 'cloth'); microSurf(M.bodySkin, 'skin');
 const PM = {
   top: new THREE.MeshStandardMaterial({map: platT, roughness: .94, metalness: 0}),
   side: new THREE.MeshStandardMaterial({color: C(0x18191c), roughness: .9, metalness: 0})
@@ -945,10 +995,11 @@ function sdfMesh(T, h, cols, nb, tint, bias, split) {
     N[i] = gx / l; N[i + 1] = gy / l; N[i + 2] = gz / l;
     rd.fill(1e9); if (bd) bd.fill(1e9);
     for (let n = 0; n < T.length; n++) { const t = T[n], di = distV(t, x, y, z), dr = di + (bias ? bias[t.reg] : 0); if (dr < rd[t.reg]) rd[t.reg] = dr; if (bd && di < bd[t.bn]) bd[t.bn] = di; }
+    if (tint && tint.pre) tint.pre(x, y, z, rd);
     // pesos lineares numa faixa de uma célula: a divisa entre camiseta, pele e jeans fica lisa, sem degraus
     let m = 1e9; for (let r = 0; r < rd.length; r++) m = Math.min(m, rd[r]);
     let ws = 0, cr = 0, cg = 0, cb = 0;
-    for (let r = 0; r < rd.length; r++) { const w = Math.max(0, 1 - (rd[r] - m) / (h * 1.25)); ws += w; cr += w * cols[r].r; cg += w * cols[r].g; cb += w * cols[r].b; }
+    for (let r = 0; r < rd.length; r++) { const w = Math.max(0, 1 - (rd[r] - m) / (h * .6)); ws += w; cr += w * cols[r].r; cg += w * cols[r].g; cb += w * cols[r].b; }
     CO[i] = cr / ws; CO[i + 1] = cg / ws; CO[i + 2] = cb / ws;
     if (SP) SP[v] = Math.max(0, 1 - (rd[split] - m) / (h * 1.25)) / ws;
     if (tint) tint(x, y, z, CO, i, rd);
@@ -1022,7 +1073,7 @@ function headParts() {
   }
   const gp = []; for (let i = 0; i < D.g.length; i += 3) gp.push(new THREE.Vector3(D.g[i], D.g[i + 1], D.g[i + 2]));
   HEADG = {head: hGeo(D.h, true), eye: hGeo(D.e), cor: hGeo(D.c), shells, gola: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(gp, true), 120, .0055, 8, true),
-    skin: new THREE.MeshStandardMaterial({map: tf, roughness: .55}),
+    skin: microSurf(new THREE.MeshStandardMaterial({map: tf, roughness: .55}), 'skin'),
     eyeM: new THREE.MeshStandardMaterial({map: te, roughness: .3}),
     corM: new THREE.MeshPhysicalMaterial({color: 0xffffff, transparent: true, opacity: .12, roughness: .02, clearcoat: 1, depthWrite: false})};
   return HEADG;
@@ -1239,10 +1290,25 @@ function drummer(st) {
     ellY(l.K.clone().lerp(l.A, .3).addScaledVector(Z_, -.018), sh, X_, .052, .1, .05, .02, 2, b + 1);
   });
   const L = h => new THREE.Color(h).convertSRGBToLinear();
-  const geo = sdfMesh(T, S.hi ? .0078 : .016, [L(0x3b3e44), L(0xc8845f), L(0x262c3a)], 15, (x, y, z, CO, i, rd) => {
+  // barra da manga reta: um plano cortando o braço no meio do úmero decide camiseta (acima) ou pele (abaixo)
+  const CXm = (P0.arms[0].S.x + P0.arms[1].S.x) / 2;
+  const SLV = P0.arms.map(a => { const L = a.E.distanceTo(a.S); return {S: a.S, u: a.E.clone().sub(a.S).divideScalar(L), L, c: Math.sign(CXm - a.S.x)}; });
+  const tintF = (x, y, z, CO, i, rd) => {
     // jeans com leve desbotado nas coxas e camiseta mais clara nos ombros
     if (rd[2] < rd[0] && rd[2] < rd[1]) { const k = 1 + .18 * clamp((y - .55) / .08, 0, 1) * clamp((z + .7) / .25, 0, 1); CO[i] *= k; CO[i + 1] *= k; CO[i + 2] *= k * 1.04; }
-  }, [0, .007, .002], 1);
+  };
+  tintF.pre = (x, y, z, rd) => {
+    SLV.forEach(a => {
+      const dx = x - a.S.x, dy = y - a.S.y, dz = z - a.S.z, t = (dx * a.u.x + dy * a.u.y + dz * a.u.z) / a.L;
+      if (t < .2 || t > .85) return;
+      const rx = dx - a.u.x * t * a.L, ry = dy - a.u.y * t * a.L, rz = dz - a.u.z * t * a.L;
+      const r2 = rx * rx + ry * ry + rz * rz; if (r2 > .075 * .075) return;
+      if (rx * a.c > .55 * Math.sqrt(r2) && r2 > .045 * .045) return;   // lado do tronco (axila): fica na camiseta
+      const e = (t - .5) * a.L;   // metros além da barra
+      if (e > 0) rd[0] += e * 1.5 + .002; else rd[1] += -e * 1.5 + .002;
+    });
+  };
+  const geo = sdfMesh(T, S.hi ? .0078 : .016, [L(0x3b3e44), L(0xc8845f), L(0x262c3a)], 15, tintF, [0, .007, .002], 1);
   const bones = Mx.map(mx => { const b = new THREE.Bone(); b.matrixAutoUpdate = false; b.matrix.copy(mx); g.add(b); return b; });
   const body = new THREE.SkinnedMesh(geo, [M.body, M.bodySkin]);
   body.castShadow = body.receiveShadow = true; body.frustumCulled = false;
