@@ -77,7 +77,7 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><select id="b3Cen" aria-label="Cenário"><option value="sala">Sala 360°</option><option value="estudio">Estúdio</option></select></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select><select id="b3Cen" aria-label="Cenário"><option value="sala">Sala 360°</option><option value="estudio">Estúdio</option></select></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
@@ -1437,10 +1437,132 @@ function restSt(h) {
   return st;
 }
 // aplica a pose: ossos, plataformas dos pedais, batedor do bumbo e abertura do chimbal
+/* ---------- baterista realista: personagem com esqueleto (baterista.glb) movido pela mesma pose do baterista do app ----------
+   A cada quadro cada osso do personagem é girado para apontar para as juntas calculadas (ombro, cotovelo, punho, quadril,
+   joelho, tornozelo, coluna e cabeça) e colocado nelas; os dedos fecham em volta da baqueta. As baquetas continuam as do app. */
+const REAL = {on: true, root: null, B: null, bind: null, loading: false, fail: false};
+try { if (localStorage.getItem('bs-b3-real') === '0') REAL.on = false; } catch (e) {}
+function realLib() {
+  if (THREE.GLTFLoader) return Promise.resolve();
+  return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'gltfloader.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+}
+function realLoad() {
+  if (REAL.root || REAL.loading || REAL.fail) return;
+  REAL.loading = true;
+  realLib().then(() => new THREE.GLTFLoader().load('baterista.glb', gl => {
+    REAL.loading = false; REAL.scene = gl.scene;
+    gl.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+    realAttach(); poke();
+  }, undefined, () => { REAL.loading = false; REAL.fail = true; }), () => { REAL.loading = false; REAL.fail = true; });
+}
+const RB = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
+  'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
+const RCHILD = {Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck', Neck: 'Head', Head: 'HeadTop_End', LeftShoulder: 'LeftArm', LeftArm: 'LeftForeArm', LeftForeArm: 'LeftHand', LeftHand: 'LeftHandMiddle1',
+  RightShoulder: 'RightArm', RightArm: 'RightForeArm', RightForeArm: 'RightHand', RightHand: 'RightHandMiddle1', LeftUpLeg: 'LeftLeg', LeftLeg: 'LeftFoot', LeftFoot: 'LeftToeBase', LeftToeBase: 'LeftToe_End',
+  RightUpLeg: 'RightLeg', RightLeg: 'RightFoot', RightFoot: 'RightToeBase', RightToeBase: 'RightToe_End'};
+// dedos: [nome, curvatura de cada falange] para segurar a baqueta
+const RFING = [['Index', [.75, 1.05, .7]], ['Middle', [.95, 1.2, .75]], ['Ring', [1.1, 1.25, .75]], ['Pinky', [1.2, 1.2, .7]], ['Thumb', [.15, .45, .4]]];
+function realAttach() {
+  if (!REAL.scene || !RIG) return;
+  if (REAL.root && REAL.root.parent) REAL.root.parent.remove(REAL.root);
+  const root = REAL.scene, B = {};
+  root.traverse(o => { if (o.isBone) { const k = o.name.replace(/^mixamorig\d*:?/, ''); if (!B[k]) B[k] = o; } });
+  if (!B.Hips || !B.LeftHand) { REAL.fail = true; return; }
+  root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.setScalar(1);
+  RIG.g.add(root); RIG.g.updateMatrixWorld(true);
+  // escala: da bacia ao pescoço do personagem igual à do baterista do app
+  const wp = b => b.getWorldPosition(V(0, 0, 0));
+  const gw = p => RIG.g.localToWorld(p.clone());
+  const hs = wp(B.Hips).distanceTo(wp(B.Neck)), ours = gw(PELV).distanceTo(gw(SPB.clone().add(TOR.neck)));
+  root.scale.setScalar(ours / hs); RIG.g.updateMatrixWorld(true);
+  const gq = RIG.g.getWorldQuaternion(new THREE.Quaternion());
+  const bind = {};
+  RB.forEach(k => {
+    const b = B[k]; if (!b) return;
+    const c = B[RCHILD[k]], q0 = b.getWorldQuaternion(new THREE.Quaternion()), p0 = wp(b);
+    const d0 = c ? wp(c).sub(p0).normalize() : V(0, 1, 0).applyQuaternion(q0);
+    // eixo "de cima" de referência no T-pose: frente (+Z) na coluna e nas pernas; dorso (+Y) nos braços e mãos; cima (+Y) nos pés
+    const W = v => v.applyQuaternion(gq);
+    let u0 = /Arm|Hand|Shoulder/.test(k) ? W(V(0, 1, 0)) : /Foot|Toe/.test(k) ? W(V(0, 1, 0)) : W(V(0, 0, 1));
+    bind[k] = {q0, d0, u0};
+  });
+  // dedos: eixo de dobra (no espaço do osso) e rotação de repouso
+  const fing = [];
+  ['Left', 'Right'].forEach(sd => RFING.forEach(([f, ang]) => [1, 2, 3].forEach((j, i) => {
+    const b = B[sd + 'Hand' + f + j], c = B[sd + 'Hand' + f + (j + 1)]; if (!b || !c) return;
+    const q0 = b.getWorldQuaternion(new THREE.Quaternion()), d = wp(c).sub(wp(b)).normalize();
+    const palm = V(0, -1, 0).applyQuaternion(gq), ax = new THREE.Vector3().crossVectors(d, f === 'Thumb' ? palm.clone().add(V(0, 0, 1).applyQuaternion(gq)).normalize() : palm).normalize();
+    fing.push({b, q: b.quaternion.clone(), ax: ax.applyQuaternion(q0.clone().invert()), a: ang[i]});
+  })));
+  REAL.root = root; REAL.B = B; REAL.bind = bind; REAL.fing = fing;
+  fing.forEach(f => f.b.quaternion.copy(f.q).multiply(new THREE.Quaternion().setFromAxisAngle(f.ax, f.a)));
+  realShow();
+  if (typeof LIVE === 'undefined' || !LIVE.playing) poseRig(restSt());
+}
+function realShow() {
+  if (!RIG) return;
+  const on = REAL.on && REAL.root;
+  // baterista do app: some o corpo, a cabeça, os dedos e os tênis; as baquetas ficam
+  RIG.g.children.forEach(o => { if (o !== REAL.root && !o.isBone) o.visible = !on; });
+  RIG.bones.forEach((b, i) => b.children.forEach(o => { const keep = (i === 5 || i === 8) && (o.geometry === STICK || RIG.bands.includes(o)); if (!keep) o.visible = !on; }));
+  if (REAL.root) REAL.root.visible = !!on;
+  const sel = document.getElementById('b3Real'); if (sel) sel.value = REAL.on ? '1' : '0';
+}
+function setReal(on) {
+  REAL.on = on; try { localStorage.setItem('bs-b3-real', on ? '1' : '0'); } catch (e) {}
+  if (on && !REAL.root) realLoad();
+  realShow(); if (RIG) poseRig(restSt()); poke();
+}
+const _rq = new THREE.Quaternion(), _rm = new THREE.Matrix4(), _rm2 = new THREE.Matrix4();
+function frameQ(d, u) {
+  const z = d.clone().normalize(), x = new THREE.Vector3().crossVectors(u, z).normalize(), y = new THREE.Vector3().crossVectors(z, x);
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+}
+function realPose(P) {
+  if (!REAL.on || !REAL.root || !REAL.root.visible) return;
+  const B = REAL.B, bind = REAL.bind, g = RIG.g;
+  g.updateMatrixWorld(true);
+  const gq = g.getWorldQuaternion(new THREE.Quaternion()), W = p => g.localToWorld(p.clone()), D = v => v.clone().applyQuaternion(gq);
+  const set = (k, d1, u1, pos) => {
+    const b = B[k], bd = bind[k]; if (!b || !bd) return;
+    const u1p = u1.clone().addScaledVector(d1, -u1.dot(d1)).normalize();
+    const R = frameQ(d1, u1p).multiply(frameQ(bd.d0, bd.u0.clone().addScaledVector(bd.d0, -bd.u0.dot(bd.d0)).normalize()).invert());
+    const qW = R.multiply(bd.q0), pq = b.parent.getWorldQuaternion(new THREE.Quaternion());
+    b.quaternion.copy(pq.invert().multiply(qW));
+    if (pos) { b.parent.updateWorldMatrix(true, false); b.position.copy(b.parent.worldToLocal(pos.clone())); }
+    b.updateWorldMatrix(false, false);
+  };
+  const qc = P.qc, up = D(V(0, 1, 0).applyQuaternion(qc)), fw = D(V(0, 0, 1).applyQuaternion(qc));
+  const neck = W(P.tp(TOR.neck)), pel = W(PELV);
+  set('Hips', up, fw, pel);
+  set('Spine', up, fw); set('Spine1', up, fw);
+  const s2 = B.Spine2.getWorldPosition(V(0, 0, 0)); set('Spine2', neck.clone().sub(s2).normalize(), fw);
+  const qh = P.Mx[2].clone(); const hq = new THREE.Quaternion().setFromRotationMatrix(qh);
+  const hu = D(V(0, 1, 0).applyQuaternion(hq)), hf = D(V(0, 0, 1).applyQuaternion(hq));
+  set('Neck', hu, hf, neck); set('Head', hu, hf);
+  P.arms.forEach((a, s) => {
+    const sd = s ? 'Right' : 'Left', S = W(a.S), E = W(a.E), Wr = W(a.W), u = D(a.u);
+    const cl = B[sd + 'Shoulder'].getWorldPosition(V(0, 0, 0));
+    set(sd + 'Shoulder', S.clone().sub(cl).normalize(), up);
+    set(sd + 'Arm', E.clone().sub(S).normalize(), u, S);
+    set(sd + 'ForeArm', Wr.clone().sub(E).normalize(), u, E);
+    const hd = W(a.H).addScaledVector(u, BD.Go * g.getWorldScale(V(0, 0, 0)).x).sub(Wr).normalize();
+    set(sd + 'Hand', hd, u, Wr);
+  });
+  P.legs.forEach((l, s) => {
+    const sd = s ? 'Right' : 'Left', H = W(l.hip), K = W(l.K), A = W(l.A), dt = K.clone().sub(H).normalize(), dc = A.clone().sub(K).normalize();
+    set(sd + 'UpLeg', dt, dc.clone().negate(), H);
+    set(sd + 'Leg', dc, dt, K);
+    const f = D(l.f), u = D(l.u);
+    set(sd + 'Foot', f.clone().multiplyScalar(.82).addScaledVector(u, -.57).normalize(), u.clone().multiplyScalar(.82).addScaledVector(f, .57).normalize(), A);
+    set(sd + 'ToeBase', f, u);
+  });
+}
 function poseRig(st) {
   if (!RIG) return;
   const P = solvePose(st);
   P.Mx.forEach((mx, i) => { const b = RIG.bones[i]; b.matrix.copy(mx); b.matrixWorldNeedsUpdate = true; });
+  realPose(P);
   if (RIG.kb) RIG.kb.rotation.x = st.ak;
   if (RIG.hb) RIG.hb.rotation.x = st.ah;
   if (RIG.slb) { const a = st.as == null ? -.16 : st.as; RIG.slb.rotation.x = a; RIG.beater2.rotation.x = -.35 + .62 * clamp((a + .16) / .13, 0, 1); }
@@ -1751,6 +1873,7 @@ function build() {
   PARTS.forEach(p => { if (p.key !== 'baterista') mergeStatic(p.obj); });
 
   applyVis();
+  if (REAL.on) { if (REAL.scene) realAttach(); else realLoad(); }
 }
 function hits(dt) {
   let on = false;
@@ -2339,6 +2462,7 @@ function animate(dt) {
   E('b3Spin').onclick = () => setSpin(!S.spin);
   E('b3Pip').onclick = () => setPip(!PIP.on);
   E('b3Cen').onchange = e => setCen(e.target.value);
+  E('b3Real').onchange = e => setReal(e.target.value === '1');
   setCen(CEN.k);
   setPip(PIP.on);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
