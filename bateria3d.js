@@ -1253,7 +1253,7 @@ function drummer(st) {
   const hd = new THREE.Group(); hd.position.set(0, .113, .088); hd.scale.setScalar(1.05); bones[2].add(hd);
   const HG = headParts();
   const hm = new THREE.Mesh(HG.head, HG.skin); hm.castShadow = hm.receiveShadow = true; hd.add(hm);
-  hd.add(new THREE.Mesh(HG.eye, HG.eyeM));
+  const eyes = new THREE.Mesh(HG.eye, HG.eyeM); hd.add(eyes);
   const co = new THREE.Mesh(HG.cor, HG.corM); co.renderOrder = 2; hd.add(co);
   const gl = new THREE.Mesh(HG.gola, M.collar); gl.castShadow = gl.receiveShadow = true; hd.add(gl);
   HG.shells.forEach(([sg, sm], i) => { if (S.hi || i % 2) { const s = new THREE.Mesh(sg, sm); s.receiveShadow = true; hd.add(s); } });
@@ -1268,7 +1268,7 @@ function drummer(st) {
   });
   // pés: tênis presos ao osso do pé
   [11, 14].forEach(b => mesh(SHOE, M.shoe, bones[b]));
-  RIG = {g, bones, body, P: P0, bands};
+  RIG = {g, bones, body, P: P0, bands, eyes};
   if (PEDCB) { RIG.cbb = PEDCB.cbb; RIG.cbBt = PEDCB.bt; }
   return g;
 }
@@ -1764,11 +1764,23 @@ cv.addEventListener('wheel', e => { e.preventDefault(); tween = null; const s = 
 
 // [guinada em graus, ângulo polar, distância]
 const VIEWS = {home: [-32, 1.2, 4.4], front: [0, 1.42, 4.2], q: [-45, 1.18, 4.2], left: [90, 1.4, 4], right: [-90, 1.4, 4], top: [0, .02, 4.6], rear: [180, 1.02, 3]};
-const VIEW_NAMES = [['', 'Câmera livre'], ['home', 'Vista inicial'], ['front', 'De frente'], ['q', 'Perspectiva 3/4'], ['left', 'Lado esquerdo'], ['right', 'Lado direito'], ['top', 'De cima'], ['rear', 'Visão do baterista'], ['pov', 'POV do baterista (de cima)'], ['hands', 'Perto das mãos']];
+const VIEW_NAMES = [['', 'Câmera livre'], ['home', 'Vista inicial'], ['front', 'De frente'], ['q', 'Perspectiva 3/4'], ['left', 'Lado esquerdo'], ['right', 'Lado direito'], ['top', 'De cima'], ['rear', 'Visão do baterista'], ['pov', 'POV do baterista (de cima)'], ['fpv', 'Primeira pessoa (olhos do baterista)'], ['hands', 'Perto das mãos']];
 // POV: câmera acima da cabeça do baterista olhando para baixo, como um celular preso no alto (caixa embaixo, tons em
 // cima, chimbal à esquerda, surdo à direita, mãos e pernas aparecendo); pontos na bateria, giram junto com ela
 const POV = {P: V(.06, 2.1, -.8), T: V(.12, .6, -.28)};
 function povPT() { kit.updateMatrixWorld(true); return {p: kit.localToWorld(POV.P.clone()), t: kit.localToWorld(POV.T.clone())}; }
+// primeira pessoa: a câmera nos olhos do baterista (um pouco à frente do rosto, para não ver por dentro da cabeça),
+// com lente mais aberta, olhando para baixo e para a frente como quem está sentado tocando: caixa e mãos embaixo,
+// tons e pratos em cima
+const FPV = {fov: 72, T: V(.08, .5, -.28)};
+function fpvPT() {
+  kit.updateMatrixWorld(true);
+  let e;
+  if (RIG && RIG.eyes) { RIG.g.updateMatrixWorld(true); RIG.eyes.geometry.computeBoundingBox(); e = RIG.eyes.geometry.boundingBox.getCenter(V(0, 0, 0)); RIG.eyes.localToWorld(e); }
+  else e = kit.localToWorld(V(TX, 1.42, TZ + .08));
+  const t = kit.localToWorld(FPV.T.clone()), f = t.clone().sub(e).normalize();
+  return {p: e.addScaledVector(f, .07).add(V(0, .015, 0)), t, fov: FPV.fov};
+}
 let tween = null;
 function markView(k) { const s = E('b3View'); if (s.value !== k) s.value = k; }
 function flyTo(r, ph, th, tg, d) {
@@ -1778,6 +1790,13 @@ function flyTo(r, ph, th, tg, d) {
 }
 function goView(k) {
   if (k === 'hands') { focusCam(true); markView('hands'); return; }
+  if (k === 'fpv') {
+    if (!kit) return;
+    setSpin(false);
+    const {p, t} = fpvPT(), sp = new THREE.Spherical().setFromVector3(p.clone().sub(t));
+    flyTo(sp.radius, sp.phi, sp.theta, t);
+    markView('fpv'); poke(); return;
+  }
   if (k === 'pov') {
     if (!kit) return;
     setSpin(false);
@@ -2293,6 +2312,9 @@ function frame() {
   if (hits(dt)) dirty = 2;
   if (animate(dt)) dirty = 2;
   stepTween(dt);
+  // lente mais aberta só na primeira pessoa (volta ao normal ao sair dela)
+  { const fv = E('b3View').value === 'fpv' ? FPV.fov : 32;
+    if (Math.abs(camera.fov - fv) > .05) { camera.fov += (fv - camera.fov) * Math.min(1, dt * 6); if (Math.abs(camera.fov - fv) < .1) camera.fov = fv; camera.updateProjectionMatrix(); dirty = 2; } }
   if (!dirty) return;
   dirty--;
   roomCull(camera);
@@ -2350,6 +2372,7 @@ const SHOT = {
 const WH3 = Object.assign({}, PIECE, {crossStick: 'caixa', bass: 'bumbo', hiHatPedal: 'pedal-chimbal', cowbellFoot: 'cowbell-pe'});
 function shotList(mode, f, feet, view) {
   if (mode === 'view' && view) return [{p: V(view.p[0], view.p[1], view.p[2]), t: V(view.t[0], view.t[1], view.t[2])}];
+  if (mode === 'ang:fpv') return [fpvPT()];
   if (mode === 'ang:pov') { const o = povPT(); o.p.y += .4; o.p.z += .06; return [o]; }   // no vídeo, um pouco mais alto (sem mostrar a cabeça)
   const ang = mode && mode.startsWith('ang:') ? SHOT[mode.slice(4)] : null;
   if (f.parts) {
@@ -2448,6 +2471,7 @@ function film(o) {
       last = tau;
       poseRig(playState(tau, ev));
       const sp = shots[((k || 0) % shots.length + shots.length) % shots.length];
+      { const fv = sp.fov || 30; if (camM.fov !== fv) { camM.fov = fv; camM.updateProjectionMatrix(); } }
       if (sp.p) { camM.position.copy(sp.p); camM.lookAt(sp.t); }   // o ângulo que ficou na Bateria 3D
       else {
         const T = tgts[sp[3]] || (tgts[sp[3]] = shotTarget(sp[3], f));
