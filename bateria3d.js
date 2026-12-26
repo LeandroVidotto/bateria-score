@@ -77,7 +77,7 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><select id="b3Cen" aria-label="Cenário"><option value="sala">Sala 360°</option><option value="estudio">Estúdio</option></select></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
@@ -470,11 +470,34 @@ const PM = {
 // da técnica na frente. Cada parede some quando a câmera passa para o lado de fora dela (a sala vira uma maquete aberta)
 const RM = {x0: -3.2, x1: 3.2, z0: -3, z1: 3.4, h: 3};
 const ROOM = [];
+// cenário: 'sala' usa a foto 360° (sala de estar) como fundo e como reflexo nos pratos, cromados e verniz;
+// 'estudio' é o estúdio desenhado. A foto só é baixada quando a sala é escolhida
+const CEN = {k: 'sala', floor: null, studioEnv: scene.environment, pano: null, panoEnv: null, loading: false};
+try { const v = localStorage.getItem('bs-b3-cen'); if (v === 'estudio' || v === 'sala') CEN.k = v; } catch (e) {}
+function setCen(k) {
+  CEN.k = k; try { localStorage.setItem('bs-b3-cen', k); } catch (e) {}
+  const sel = document.getElementById('b3Cen'); if (sel) sel.value = k;
+  if (k === 'sala' && !CEN.pano) {
+    if (CEN.loading) return; CEN.loading = true;
+    new THREE.TextureLoader().load('sala360.jpg', t => {
+      t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding;
+      const pm = new THREE.PMREMGenerator(renderer); CEN.panoEnv = pm.fromEquirectangular(t).texture; pm.dispose();
+      CEN.pano = t; CEN.loading = false; setCen(CEN.k);
+    }, undefined, () => { CEN.loading = false; setCen('estudio'); });
+    return;
+  }
+  const sala = k === 'sala' && CEN.pano;
+  scene.background = sala ? CEN.pano : C(0x0b0e13);
+  scene.backgroundIntensity = sala ? .85 : 1;
+  scene.environment = sala ? CEN.panoEnv : CEN.studioEnv;
+  if (CEN.floor) CEN.floor.visible = !sala;
+  if (typeof poke === 'function') poke();
+}
 const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
 {
   const W = RM.x1 - RM.x0, D = RM.z1 - RM.z0, cx = (RM.x0 + RM.x1) / 2, cz = (RM.z0 + RM.z1) / 2;
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map: PLANK, color: C(0x9a7e6c), roughness: .78, metalness: .02}));
-  floor.rotation.x = -Math.PI / 2; floor.position.set(cx, -.002, cz); floor.receiveShadow = true; scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; floor.position.set(cx, -.002, cz); floor.receiveShadow = true; scene.add(floor); CEN.floor = floor;
   const plaster = new THREE.MeshStandardMaterial({color: C(0x202126), roughness: .95, metalness: 0});
   const felt = new THREE.MeshStandardMaterial({color: C(0x08080a), roughness: 1});
   const fabric = [0x40434b, 0x4d4842, 0x93452a].map(c => new THREE.MeshStandardMaterial({color: C(c), roughness: .98, metalness: 0}));
@@ -563,6 +586,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
 // esconde as paredes que ficam entre a câmera e a bateria
 function roomCull(cam) {
   const c = cam.position;
+  if (CEN.k === 'sala' && CEN.pano) { ROOM.forEach(r => { r.g.visible = false; }); return; }
   ROOM.forEach(r => {
     if (r.ceil) r.g.visible = c.y < RM.h - .45;
     else if (r.corner) r.g.visible = c.x > RM.x0 + .3 && c.x < RM.x1 - .3 && c.z > RM.z0 + .3 && c.z < RM.z1 - .3;
@@ -2314,6 +2338,8 @@ function animate(dt) {
   E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; if (RIG && RIG.bands) RIG.bands.forEach(b => { b.visible = TEC.ver; }); poke(); };
   E('b3Spin').onclick = () => setSpin(!S.spin);
   E('b3Pip').onclick = () => setPip(!PIP.on);
+  E('b3Cen').onchange = e => setCen(e.target.value);
+  setCen(CEN.k);
   setPip(PIP.on);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
   E('b3Close').onclick = () => hide();
