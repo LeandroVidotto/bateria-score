@@ -77,7 +77,7 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select><select id="b3Cen" aria-label="Cenário"><option value="sala">Sala 360°</option><option value="estudio">Estúdio</option></select></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select><select id="b3Cen" aria-label="Cenário"><option value="estudio">Estúdio de gravação</option><option value="sala">Sala 360°</option></select></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
@@ -472,10 +472,10 @@ const RM = {x0: -3.2, x1: 3.2, z0: -3, z1: 3.4, h: 3};
 const ROOM = [];
 // cenário: 'sala' usa a foto 360° (sala de estar) como fundo e como reflexo nos pratos, cromados e verniz;
 // 'estudio' é o estúdio desenhado. A foto só é baixada quando a sala é escolhida
-const CEN = {k: 'sala', floor: null, studioEnv: scene.environment, pano: null, panoEnv: null, loading: false};
-try { const v = localStorage.getItem('bs-b3-cen'); if (v === 'estudio' || v === 'sala') CEN.k = v; } catch (e) {}
+const CEN = {k: 'estudio', floor: null, studioEnv: scene.environment, pano: null, panoEnv: null, loading: false};
+try { const v = localStorage.getItem('bs-b3-cen2'); if (v === 'estudio' || v === 'sala') CEN.k = v; } catch (e) {}
 function setCen(k) {
-  CEN.k = k; try { localStorage.setItem('bs-b3-cen', k); } catch (e) {}
+  CEN.k = k; try { localStorage.setItem('bs-b3-cen2', k); } catch (e) {}
   const sel = document.getElementById('b3Cen'); if (sel) sel.value = k;
   if (k === 'sala' && !CEN.pano) {
     if (CEN.loading) return; CEN.loading = true;
@@ -543,27 +543,84 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
     const cove = new THREE.Mesh(new THREE.BoxGeometry(len - .3, .016, .016), led); cove.position.set(0, RM.h - .12, .03); g.add(cove);
     const w2 = wash(len - .3, .9); w2.position.set(0, RM.h - .57, .02); g.add(w2);
   };
-  panels(wall(D, RM.x1, cz, -Math.PI / 2, V(-1, 0, 0)), D, 1);
-  panels(wall(D, RM.x0, cz, Math.PI / 2, V(1, 0, 0)), D, 3);
-  // frente: vidro da técnica com a mesa de som acesa lá dentro, painéis dos lados
+  const wL = wall(D, RM.x1, cz, -Math.PI / 2, V(-1, 0, 0)), wRt = wall(D, RM.x0, cz, Math.PI / 2, V(1, 0, 0));
+  panels(wL, D, 1); panels(wRt, D, 3);
+  studioGear(wL, wRt, D);
+  // frente: vidro da técnica e, atrás dele, a sala de controle de verdade (mesa de som, monitores, telas, rack e cadeira)
   {
-    const g = wall(W, cx, RM.z1, Math.PI, V(0, 0, -1));
-    const ww = 2.6, wh = 1.15, wy = 1.55;
-    const [c, gx] = cnv(512, 256);
-    const bg = gx.createLinearGradient(0, 0, 0, 256); bg.addColorStop(0, '#07090c'); bg.addColorStop(1, '#141820'); gx.fillStyle = bg; gx.fillRect(0, 0, 512, 256);
-    gx.fillStyle = '#0d0f13'; gx.fillRect(40, 150, 432, 106);
-    for (let i = 0; i < 120; i++) { gx.fillStyle = ['#ffb35c', '#7ee08a', '#5fb4ff', '#ff6a4a'][i % 4]; gx.globalAlpha = .5 + Math.random() * .5; gx.fillRect(56 + (i % 40) * 10.2, 162 + (i / 40 | 0) * 14, 4, 3); }
-    gx.globalAlpha = 1; gx.fillStyle = '#1c2a3a'; gx.fillRect(150, 60, 90, 56); gx.fillRect(272, 60, 90, 56);
-    gx.fillStyle = 'rgba(120,170,230,.55)'; gx.fillRect(156, 66, 78, 44); gx.fillRect(278, 66, 78, 44);
-    const inside = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshBasicMaterial({map: tex(c), color: C(0x8a8a8a)}));
-    inside.position.set(0, wy, -.01); g.add(inside);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshStandardMaterial({color: C(0x0c1016), roughness: .04, metalness: .6, transparent: true, opacity: .42}));
+    const ww = 2.6, wh = 1.15, wy = 1.55, g = new THREE.Group(); g.position.set(cx, 0, RM.z1); g.rotation.y = Math.PI; scene.add(g);
+    ROOM.push({g, p: V(cx, 0, RM.z1), n: V(0, 0, -1)});
+    const piece = (x0, x1, y0, y1) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), plaster); m.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); m.receiveShadow = true; g.add(m); };
+    piece(-W / 2, -ww / 2 - .08, 0, RM.h); piece(ww / 2 + .08, W / 2, 0, RM.h);
+    piece(-ww / 2 - .08, ww / 2 + .08, wy + wh / 2 + .08, RM.h); piece(-ww / 2 - .08, ww / 2 + .08, 0, wy - wh / 2 - .08);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(W, .1, .015), felt); base.position.set(0, .05, .008); g.add(base);
+    // vidro duplo com reflexo leve e moldura
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(ww, wh), new THREE.MeshPhysicalMaterial({color: C(0x9fb4c8), roughness: .03, metalness: 0, transparent: true, opacity: .16, clearcoat: 1, depthWrite: false}));
     glass.position.set(0, wy, .02); g.add(glass);
     const fr = new THREE.MeshStandardMaterial({color: C(0x1a1b1f), roughness: .5, metalness: .3});
     [[0, wy + wh / 2 + .04, ww + .16, .08], [0, wy - wh / 2 - .04, ww + .16, .08], [-ww / 2 - .04, wy, .08, wh], [ww / 2 + .04, wy, .08, wh]].forEach(([x, y, w, h]) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .1), fr); m.position.set(x, y, .03); g.add(m);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .22), fr); m.position.set(x, y, -.06); g.add(m);
     });
     [-1, 1].forEach(sd => { const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1.9, .07), fabric[0]); b.position.set(sd * 2.35, 1.6, .035); g.add(b); });
+    // luz de gravação acesa acima do vidro
+    const [rc, rg] = cnv(256, 80); rg.fillStyle = '#1a0606'; rg.fillRect(0, 0, 256, 80); rg.fillStyle = '#ff2b2b'; rg.font = 'bold 54px sans-serif'; rg.textAlign = 'center'; rg.textBaseline = 'middle';
+    rg.shadowColor = '#ff2b2b'; rg.shadowBlur = 18; rg.fillText('● REC', 128, 42);
+    const rec = new THREE.Mesh(new THREE.BoxGeometry(.5, .16, .05), [fr, fr, fr, fr, new THREE.MeshBasicMaterial({map: tex(rc)}), fr]); rec.position.set(0, wy + wh / 2 + .32, .03); g.add(rec);
+    // sala de controle atrás do vidro (espaço do grupo: z negativo é atrás da parede)
+    const cr = new THREE.Group(); g.add(cr);
+    const dk = new THREE.MeshStandardMaterial({color: C(0x15161a), roughness: .9}), wd = new THREE.MeshStandardMaterial({color: C(0x5a3a22), roughness: .6});
+    const CW = 3.6, CD = 2.4, CH = 2.7;
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(CW, CH), dk); back.position.set(0, CH / 2, -CD); cr.add(back);
+    [-1, 1].forEach(sd => { const w = new THREE.Mesh(new THREE.PlaneGeometry(CD, CH), dk); w.rotation.y = -sd * Math.PI / 2; w.position.set(sd * CW / 2, CH / 2, -CD / 2); cr.add(w); });
+    const cf = new THREE.Mesh(new THREE.PlaneGeometry(CW, CD), new THREE.MeshStandardMaterial({color: C(0x2a1d16), roughness: .8})); cf.rotation.x = -Math.PI / 2; cf.position.set(0, .002, -CD / 2); cr.add(cf);
+    const cc = new THREE.Mesh(new THREE.PlaneGeometry(CW, CD), dk); cc.rotation.x = Math.PI / 2; cc.position.set(0, CH, -CD / 2); cr.add(cc);
+    // difusores de madeira na parede do fundo
+    const df = new THREE.InstancedMesh(new THREE.BoxGeometry(.07, .07, 1), wd, 220), mx = new THREE.Matrix4();
+    for (let i = 0; i < 220; i++) { const ix = i % 22, iy = i / 22 | 0, d = .05 + ((ix * 7 + iy * 3) % 5) * .03; mx.makeScale(1, 1, d).setPosition(-.8 + ix * .075, 1.15 + iy * .075, -CD + d / 2); df.setMatrixAt(i, mx); }
+    cr.add(df);
+    // mesa de som: corpo, faders e medidores acesos
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(2.4, .75, .9), wd); desk.position.set(0, .375, -.9); cr.add(desk);
+    const [mc, mg] = cnv(1024, 256);
+    mg.fillStyle = '#121418'; mg.fillRect(0, 0, 1024, 256);
+    for (let i = 0; i < 48; i++) {
+      const x = 20 + i * 20.8; mg.fillStyle = '#2a2d33'; mg.fillRect(x, 20, 14, 220);
+      for (let k = 0; k < 6; k++) { mg.fillStyle = ['#d9d9d9', '#e04a2f', '#3f8fe0', '#e0b13f', '#56c26a', '#d9d9d9'][k]; mg.beginPath(); mg.arc(x + 7, 32 + k * 18, 4.5, 0, 7); mg.fill(); }
+      mg.fillStyle = '#05060a'; mg.fillRect(x + 6, 150, 2, 80); mg.fillStyle = '#cfd3d8'; mg.fillRect(x + 1, 160 + (i * 37 % 50), 12, 9);
+      const lv = 4 + (i * 13 % 9); for (let k = 0; k < 10; k++) { mg.fillStyle = k < lv ? (k > 8 ? '#ff4040' : k > 6 ? '#ffd040' : '#40ff70') : '#1a2a1a'; mg.fillRect(x + 1, 140 - k * 3.2, 12, 2.2); }
+    }
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(2.3, .7), new THREE.MeshStandardMaterial({map: tex(mc), emissive: C(0xffffff), emissiveMap: tex(mc), emissiveIntensity: .55, roughness: .5}));
+    top.rotation.x = -Math.PI / 2 + .28; top.position.set(0, .8, -.85); cr.add(top);
+    // telas do computador com a gravação (faixas e ondas) e monitores de referência
+    const [sc, sg] = cnv(512, 288);
+    sg.fillStyle = '#1b1e24'; sg.fillRect(0, 0, 512, 288);
+    ['#e0b13f', '#e04a2f', '#3f8fe0', '#56c26a', '#b06ae0', '#3fd0d0', '#e07a3f', '#9ad04a'].forEach((col, i) => {
+      const y = 24 + i * 32; sg.fillStyle = '#262a31'; sg.fillRect(70, y, 430, 28); sg.fillStyle = '#30343c'; sg.fillRect(6, y, 60, 28);
+      sg.strokeStyle = col; sg.lineWidth = 1; sg.beginPath();
+      for (let x = 72; x < 498; x += 2) { const a = Math.abs(Math.sin(x * .09 + i) * Math.sin(x * .013 * (i + 1))) * 12 * (Math.sin(x * .7 + i * 3) * .5 + .5); sg.moveTo(x, y + 14 - a); sg.lineTo(x, y + 14 + a); }
+      sg.stroke();
+    });
+    sg.fillStyle = '#ffffff'; sg.fillRect(250, 18, 2, 262);
+    const scrM = new THREE.MeshBasicMaterial({map: tex(sc)});
+    [-.55, .55].forEach(x => {
+      const sc1 = new THREE.Mesh(new THREE.BoxGeometry(.9, .52, .03), [dk, dk, dk, dk, scrM, dk]); sc1.position.set(x, 1.22, -1.22); sc1.rotation.y = -x * .35; cr.add(sc1);
+      const st = new THREE.Mesh(new THREE.BoxGeometry(.05, .3, .05), dk); st.position.set(x, .95, -1.24); cr.add(st);
+    });
+    [-1.15, 1.15].forEach(x => {
+      const mon = new THREE.Group(); mon.position.set(x, .9, -1.1); mon.rotation.y = -Math.sign(x) * .45; cr.add(mon);
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(.24, .36, .26), dk); bx.position.y = .18; mon.add(bx);
+      [[.06, .04], [.25, .075]].forEach(([y, r]) => { const cone = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .01, 24), new THREE.MeshStandardMaterial({color: C(y < .1 ? 0x2a2a2a : 0xd9c48a), roughness: .4, metalness: .3})); cone.rotation.x = Math.PI / 2; cone.position.set(0, y + .02, .135); mon.add(cone); });
+    });
+    // rack com luzes e a cadeira do técnico
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(.5, 1.2, .5), dk); rack.position.set(1.45, .6, -1.9); cr.add(rack);
+    const ledG = new THREE.SphereGeometry(.008, 6, 4);
+    [[0x40ff70], [0xffb040], [0x5fb4ff], [0xff4040]].forEach(([c], k) => { for (let i = 0; i < 8; i++) { const l = new THREE.Mesh(ledG, new THREE.MeshBasicMaterial({color: C(c)})); l.position.set(1.3 + i * .03, .35 + k * .22, -1.64); cr.add(l); } });
+    const ch = new THREE.Group(); ch.position.set(.2, 0, -.2); ch.rotation.y = .4; cr.add(ch);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(.5, .08, .5), dk); seat.position.y = .5; ch.add(seat);
+    const bk2 = new THREE.Mesh(new THREE.BoxGeometry(.5, .6, .07), dk); bk2.position.set(0, .85, .25); ch.add(bk2);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(.025, .025, .45, 8), new THREE.MeshStandardMaterial({color: C(0x8a8d92), metalness: .8, roughness: .3})); pole.position.y = .25; ch.add(pole);
+    // luz quente da sala de controle (só ilumina lá dentro: as paredes de fora não deixam passar)
+    const cl = new THREE.PointLight(0xffc48a, 1.6, 4.5, 1.6); cl.position.set(0, 2.2, -1.2); cr.add(cl);
+    const cl2 = new THREE.PointLight(0x6aa8ff, .5, 3, 2); cl2.position.set(0, 1.4, -1.6); cr.add(cl2);
   }
   // bass traps nos quatro cantos: colunas triangulares de tecido escuro
   const trapG = new THREE.CylinderGeometry(.42, .42, RM.h, 3, 1);
@@ -581,6 +638,74 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
     const dl = new THREE.CircleGeometry(.055, 24), dm = new THREE.MeshBasicMaterial({color: C(0xfff0d6)});
     [[-.9, -1.1], [0, -1.1], [.9, -1.1], [-.9, .5], [0, .5], [.9, .5]].forEach(([x, z]) => { const d = new THREE.Mesh(dl, dm); d.rotation.x = Math.PI / 2; d.position.set(x, RM.h - .395, z); g.add(d); });
     ROOM.push({g, ceil: 1});
+  }
+}
+// equipamento da sala de gravação, preso às paredes laterais (some junto com a parede quando a câmera passa por fora):
+// amplificador de guitarra com caixa 4x12, guitarra no suporte, teclado em estante X, cubo de baixo, tapete e cabos
+function grille(w, h, col) {
+  const [c, g] = cnv(256, 256); g.fillStyle = col; g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 3) { g.fillStyle = `rgba(0,0,0,${y % 6 ? .25 : .45})`; g.fillRect(0, y, 256, 1); }
+  for (let x = 0; x < 256; x += 3) { g.fillStyle = 'rgba(255,255,255,.06)'; g.fillRect(x, 0, 1, 256); }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(w * 4, h * 4); return t;
+}
+function studioGear(wL, wR, D) {
+  const tolex = new THREE.MeshStandardMaterial({color: C(0x141414), roughness: .85});
+  const metal = new THREE.MeshStandardMaterial({color: C(0xb8bcc2), metalness: .85, roughness: .3});
+  const gold = new THREE.MeshStandardMaterial({color: C(0xc9a24a), metalness: .8, roughness: .35});
+  const knobM = new THREE.MeshStandardMaterial({color: C(0x0c0c0c), roughness: .4});
+  const bx = (w, h, d, m, p, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+  // parede da direita do baterista (x negativo), perto da frente: amplificador de guitarra
+  {
+    const a = new THREE.Group(); a.position.set(D / 2 - 1.15, 0, .45); wR.add(a);   // espaço da parede: x ao longo dela, z para dentro (atrás do baterista, à direita)
+    a.rotation.y = -.35;
+    const cab = bx(.76, .76, .36, tolex, a, 0, .38, 0);
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(.68, .68), new THREE.MeshStandardMaterial({map: grille(.68, .68, '#3a3226'), roughness: .9})); gr.position.set(0, .38, .181); a.add(gr);
+    const head = bx(.76, .26, .3, tolex, a, 0, .9, -.02);
+    const panel = bx(.7, .1, .01, gold, a, 0, .87, .131);
+    for (let i = 0; i < 10; i++) { const k = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .02, 12), knobM); k.rotation.x = Math.PI / 2; k.position.set(-.27 + i * .055, .87, .145); a.add(k); }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.01, 8, 6), new THREE.MeshBasicMaterial({color: C(0xff3020)})); lamp.position.set(.31, .87, .14); a.add(lamp);
+    [[-.3], [.3]].forEach(([x]) => { const c = new THREE.Mesh(new THREE.BoxGeometry(.08, .02, .04), metal); c.position.set(x, .76, .17); a.add(c); });
+    // guitarra no suporte ao lado
+    const gt = new THREE.Group(); gt.position.set(-.75, 0, .25); gt.rotation.y = .3; a.add(gt);
+    const bs = new THREE.Shape(); bs.moveTo(0, 0); bs.bezierCurveTo(.2, 0, .22, .16, .14, .22); bs.bezierCurveTo(.1, .26, .16, .34, .12, .4); bs.bezierCurveTo(.08, .46, -.08, .46, -.12, .4);
+    bs.bezierCurveTo(-.16, .34, -.1, .26, -.14, .22); bs.bezierCurveTo(-.22, .16, -.2, 0, 0, 0);
+    const bodyM = new THREE.MeshPhysicalMaterial({color: C(0x7a1410), roughness: .25, clearcoat: 1, clearcoatRoughness: .05});
+    const body = new THREE.Mesh(new THREE.ExtrudeGeometry(bs, {depth: .045, bevelEnabled: true, bevelSize: .008, bevelThickness: .008, bevelSegments: 2, curveSegments: 10}), bodyM);
+    body.position.set(0, .14, -.02); body.rotation.x = -.18; body.castShadow = true; gt.add(body);
+    const pg = new THREE.Mesh(new THREE.BoxGeometry(.1, .14, .004), new THREE.MeshStandardMaterial({color: C(0xf2efe6), roughness: .4})); pg.position.set(.03, .3, .045); pg.rotation.x = -.18; gt.add(pg);
+    const neck = new THREE.Mesh(new THREE.BoxGeometry(.05, .5, .025), new THREE.MeshStandardMaterial({color: C(0x6b4423), roughness: .5})); neck.position.set(0, .82, -.13); neck.rotation.x = -.18; gt.add(neck);
+    const hs = new THREE.Mesh(new THREE.BoxGeometry(.07, .16, .02), new THREE.MeshStandardMaterial({color: C(0x2a1a10), roughness: .5})); hs.position.set(0, 1.14, -.19); hs.rotation.x = -.18; gt.add(hs);
+    [[-.12, .5], [.12, .5]].forEach(([x]) => { const l = new THREE.Mesh(new THREE.CylinderGeometry(.008, .008, .5, 6), knobM); l.position.set(x, .25, -.05); l.rotation.x = -.18; gt.add(l); });
+    // cabo do amplificador até a guitarra
+    const cable = new THREE.CatmullRomCurve3([V(-.3, .87, .15), V(-.45, .05, .35), V(-.6, .01, .5), V(-.72, .15, .3)]);
+    const cb = new THREE.Mesh(new THREE.TubeGeometry(cable, 30, .005, 5, false), knobM); a.add(cb);
+  }
+  // parede da esquerda do baterista (x positivo): teclado na estante X e cubo de baixo
+  {
+    const k = new THREE.Group(); k.position.set(-D / 2 + 1.7, 0, .6); wL.add(k);   // atrás do baterista, à esquerda
+    k.rotation.y = .25;
+    [-1, 1].forEach(sd => { const l = new THREE.Mesh(new THREE.CylinderGeometry(.015, .015, 1.05, 8), metal); l.position.set(0, .4, 0); l.rotation.z = sd * .72; k.add(l); });
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, .5), metal); arm.position.set(0, .78, 0); k.add(arm);
+    const kb = bx(1.22, .1, .34, tolex, k, 0, .86, 0);
+    const keys = new THREE.Mesh(new THREE.BoxGeometry(1.1, .02, .14), new THREE.MeshStandardMaterial({color: C(0xf4f2ec), roughness: .35})); keys.position.set(0, .915, .08); k.add(keys);
+    const bk = new THREE.InstancedMesh(new THREE.BoxGeometry(.011, .015, .085), knobM, 36), mx = new THREE.Matrix4();
+    let n = 0; for (let i = 0; i < 52 && n < 36; i++) { const w = i % 7; if (w === 2 || w === 6) continue; mx.makeTranslation(-.55 + (i + 1) * (1.1 / 52), .93, .05); bk.setMatrixAt(n++, mx); }
+    bk.count = n; k.add(bk);
+    const scrn = new THREE.Mesh(new THREE.PlaneGeometry(.18, .05), new THREE.MeshBasicMaterial({color: C(0x4fb0ff)})); scrn.position.set(0, .92, -.12); scrn.rotation.x = -Math.PI / 2 + .3; k.add(scrn);
+    const bass = new THREE.Group(); bass.position.set(1.05, 0, .25); bass.rotation.y = -.25; k.add(bass);
+    bx(.5, .62, .38, tolex, bass, 0, .31, 0);
+    const bg = new THREE.Mesh(new THREE.PlaneGeometry(.44, .44), new THREE.MeshStandardMaterial({map: grille(.44, .44, '#222'), roughness: .9})); bg.position.set(0, .28, .191); bass.add(bg);
+    bx(.48, .08, .01, metal, bass, 0, .56, .19);
+    // tapete persa embaixo do teclado
+    const [rc, rg] = cnv(256, 384);
+    rg.fillStyle = '#5a1a16'; rg.fillRect(0, 0, 256, 384); rg.strokeStyle = '#c9a24a'; rg.lineWidth = 6; rg.strokeRect(10, 10, 236, 364);
+    rg.strokeStyle = '#1a2a4a'; rg.lineWidth = 10; rg.strokeRect(26, 26, 204, 332);
+    for (let i = 0; i < 2600; i++) { rg.fillStyle = `rgba(${Math.random() < .5 ? '20,10,8' : '150,60,40'},.25)`; rg.fillRect(30 + Math.random() * 196, 30 + Math.random() * 324, 2, 2); }
+    rg.save(); rg.translate(128, 192); rg.rotate(Math.PI / 4);
+    [[60, '#1a2a4a'], [46, '#c9a24a'], [34, '#6a1c18'], [16, '#c9a24a']].forEach(([r, c]) => { rg.fillStyle = c; rg.fillRect(-r, -r, 2 * r, 2 * r); });
+    rg.restore();
+    for (let i = 0; i < 4; i++) { rg.fillStyle = '#1a2a4a'; rg.beginPath(); rg.arc(i % 2 ? 210 : 46, i < 2 ? 46 : 338, 12, 0, 7); rg.fill(); }
+    const rug = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.2), new THREE.MeshStandardMaterial({map: tex(rc), roughness: 1})); rug.rotation.x = -Math.PI / 2; rug.rotation.z = Math.PI / 2; rug.position.set(.3, .004, .7); rug.receiveShadow = true; k.add(rug);
   }
 }
 // esconde as paredes que ficam entre a câmera e a bateria
