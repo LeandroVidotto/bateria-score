@@ -78,7 +78,7 @@ const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
 <div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select></div>
-<div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
+<div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><select id="b3Fin" aria-label="Acabamento dos tambores"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
 const E = id => panel.querySelector('#' + id);
@@ -283,10 +283,30 @@ function placeKey() {
 placeKey();
 
 /* ---------- texturas ---------- */
-function woodTex() {
-  // folheado de madeira com figura flameada que corre em volta do casco, tom castanho, e degradê preto forte
-  // nas duas bordas (black burst), com verniz brilhante por cima, como a bateria das imagens.
-  // Ruído periódico na horizontal: a textura dá a volta no casco sem emenda
+// acabamentos dos tambores (cascos): madeiras envernizadas, bursts, sparkles, laca e pérola.
+// Ruído periódico na horizontal: a textura dá a volta no casco sem emenda
+const FIN = {
+  ambar: {nome: 'Bordo âmbar', a: [158, 96, 32], b: [228, 160, 70], burst: null},
+  natural: {nome: 'Bordo natural', a: [196, 150, 96], b: [240, 210, 160], burst: null},
+  nogueira: {nome: 'Nogueira', a: [70, 38, 20], b: [140, 86, 48], burst: null, cat: 1},
+  burst: {nome: 'Black burst', a: [50, 24, 18], b: [138, 70, 52], burst: [17, 10, 8], cat: 1},
+  tobacco: {nome: 'Tobacco burst', a: [150, 88, 30], b: [220, 150, 64], burst: [38, 20, 10]},
+  cherry: {nome: 'Cherry burst', a: [140, 30, 22], b: [210, 70, 46], burst: [40, 8, 8]},
+  azulb: {nome: 'Blue burst', a: [30, 60, 120], b: [70, 120, 190], burst: [8, 12, 30]},
+  sprata: {nome: 'Sparkle prata', sp: [150, 152, 158]},
+  sverm: {nome: 'Sparkle vermelho', sp: [150, 18, 22]},
+  sazul: {nome: 'Sparkle azul', sp: [20, 50, 150]},
+  souro: {nome: 'Sparkle dourado', sp: [170, 120, 40]},
+  sverde: {nome: 'Sparkle verde', sp: [20, 110, 60]},
+  piano: {nome: 'Preto piano', solid: [10, 10, 12]},
+  branco: {nome: 'Branco pérola', pearl: true},
+  vermelho: {nome: 'Vermelho laca', solid: [150, 14, 18]}
+};
+const FIN_CACHE = {};
+function woodTex(kind) {
+  kind = FIN[kind] ? kind : 'ambar';
+  if (FIN_CACHE[kind]) return FIN_CACHE[kind];
+  const F = FIN[kind];
   const W = 1024, H = 384, [c, g] = cnv(W, H), [b, h] = cnv(W, H), im = g.createImageData(W, H), bm = h.createImageData(W, H);
   const P = new Uint8Array(512); for (let i = 0; i < 256; i++) P[i] = i;
   let sd = 9; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
@@ -299,30 +319,63 @@ function woodTex() {
     return a + (bb - a) * u + (cc - a) * v + (a - bb - cc + d) * u * v;
   };
   const fbm = (x, y, per) => { let s = 0, a = .5, f = 1; for (let o = 0; o < 4; o++) { s += a * vn(x * f, y * f, per * f); a *= .5; f *= 2; } return s; };
-  // nogueira avermelhada: veios longos na vertical (do aro de cima ao de baixo), levemente ondulados, com poros escuros
   const NX = 7, TAU = Math.PI * 2, mix = (a, b, t) => a + (b - a) * t;
   for (let y = 0; y < H; y++) {
     const fy = y / H, e = Math.min(fy, 1 - fy), q = Math.min(1, Math.max(0, (e - .035) / .3)), burst = Math.pow(q * q * (3 - 2 * q), 1.15);
     for (let x = 0; x < W; x++) {
-      const px = x / W * NX, sway = (fbm(px, fy * 1.3, NX) - .5) * .55 + (fbm(px * 4 + 3, fy * 3.2 + 9, NX * 4) - .5) * .08, gx = px + sway;
-      const w = fbm(gx * 3 + 11, fy * .9 + 2, NX * 3), v = fbm(gx * 14, fy * 1.6 + 5, NX * 14), f = vn(gx * 52, fy * 5, NX * 52), po = vn(gx * 70, fy * 16 + 3, NX * 70);
-      const cat = .5 + .5 * Math.sin((gx * 6 + w * 3.4) * TAU);   // desenho em catedral
-      let k = .5 + .5 * (w - .47) + .75 * (v - .47) + .42 * (f - .5) + .12 * (cat - .5);
-      k -= .3 * Math.max(0, po - .72) / .28;
-      k = Math.max(0, Math.min(1, k));
-      // bordo âmbar (mel) envernizado, como na foto: tom dourado uniforme, figura de bordo ondulado (faixas que cruzam
-      // o veio) e só um leve escurecimento nas bordas
-      const curl = .5 + .5 * Math.sin((fy * 34 + w * 2.2 + sway * 3) * TAU), ka = Math.max(0, Math.min(1, .55 + .32 * (k - .5) + .16 * (curl - .5)));
-      const edge = .82 + .18 * Math.min(1, e / .08);
-      const r = mix(158, 228, ka) * edge, gg = mix(96, 160, ka) * edge, bl = mix(32, 70, ka) * edge, o = (y * W + x) * 4;
+      const o = (y * W + x) * 4;
+      let r, gg, bl, bv = 128;
+      if (F.sp) {
+        // sparkle: base metálica com flocos de brilho de tamanhos diferentes (cada floco com um relevo próprio)
+        const n = vn(x / W * 40, fy * 15, 40), fl = rr();
+        const k = .82 + .18 * n;
+        r = F.sp[0] * k; gg = F.sp[1] * k; bl = F.sp[2] * k;
+        if (fl < .045) { const t = .45 + rr() * .55; r = mix(r, 255, t); gg = mix(gg, 255, t * .92); bl = mix(bl, 255, t * .85); bv = 40 + rr() * 175; }
+        else if (fl < .12) { const t = .2 * rr(); r *= 1 + t; gg *= 1 + t; bl *= 1 + t; bv = 110 + rr() * 40; }
+      } else if (F.solid) {
+        const n = vn(x / W * 30, fy * 10, 30); r = F.solid[0] + n * 6; gg = F.solid[1] + n * 4; bl = F.solid[2] + n * 4;
+      } else if (F.pearl) {
+        // pérola: redemoinhos leitosos com reflexos rosados e azulados
+        const w = fbm(x / W * 6, fy * 3, 6), sw = .5 + .5 * Math.sin((w * 5 + fy * 2) * TAU);
+        r = 220 + 25 * sw; gg = 216 + 22 * sw + 8 * (w - .5); bl = 214 + 30 * (1 - sw);
+        bv = 128 + (sw - .5) * 20;
+      } else {
+        const px = x / W * NX, sway = (fbm(px, fy * 1.3, NX) - .5) * .55 + (fbm(px * 4 + 3, fy * 3.2 + 9, NX * 4) - .5) * .08, gx = px + sway;
+        const w = fbm(gx * 3 + 11, fy * .9 + 2, NX * 3), v = fbm(gx * 14, fy * 1.6 + 5, NX * 14), f = vn(gx * 52, fy * 5, NX * 52), po = vn(gx * 70, fy * 16 + 3, NX * 70);
+        let k;
+        if (F.cat) {
+          const cat = .5 + .5 * Math.sin((gx * 6 + w * 3.4) * TAU);   // desenho em catedral
+          k = .5 + .5 * (w - .47) + .75 * (v - .47) + .42 * (f - .5) + .12 * (cat - .5); k -= .3 * Math.max(0, po - .72) / .28;
+        } else {
+          const curl = .5 + .5 * Math.sin((fy * 34 + w * 2.2 + sway * 3) * TAU);   // bordo ondulado
+          k = .55 + .32 * (.5 + .5 * (w - .47) + .75 * (v - .47) + .42 * (f - .5) - .5) + .16 * (curl - .5);
+        }
+        k = Math.max(0, Math.min(1, k));
+        r = mix(F.a[0], F.b[0], k); gg = mix(F.a[1], F.b[1], k); bl = mix(F.a[2], F.b[2], k);
+        if (F.burst) { r = mix(F.burst[0], r, burst); gg = mix(F.burst[1], gg, burst); bl = mix(F.burst[2], bl, burst); }
+        else { const edge = .82 + .18 * Math.min(1, e / .08); r *= edge; gg *= edge; bl *= edge; }
+        bv = 128 + (f - .5) * 40 - Math.max(0, po - .72) * 90;
+      }
       im.data[o] = r; im.data[o + 1] = gg; im.data[o + 2] = bl; im.data[o + 3] = 255;
-      const bv = 128 + (f - .5) * 40 - Math.max(0, po - .72) * 90; bm.data[o] = bm.data[o + 1] = bm.data[o + 2] = bv; bm.data[o + 3] = 255;
+      bm.data[o] = bm.data[o + 1] = bm.data[o + 2] = bv; bm.data[o + 3] = 255;
     }
   }
   g.putImageData(im, 0, 0); h.putImageData(bm, 0, 0);
   const map = tex(c), bump = new THREE.CanvasTexture(b);
   map.wrapS = bump.wrapS = THREE.RepeatWrapping;
-  return {map, bump};
+  // parâmetros do verniz por tipo: sparkle metálico com os flocos em relevo, laca lisa, madeira com poros
+  const mat = F.sp ? {metalness: .55, roughness: .32, bumpScale: .0012} : F.solid ? {metalness: 0, roughness: .2, bumpScale: 0} : F.pearl ? {metalness: .15, roughness: .3, bumpScale: .0002} : {metalness: 0, roughness: .62, bumpScale: .0003};
+  return (FIN_CACHE[kind] = {map, bump, mat});
+}
+let FINK = 'ambar';
+try { const v = localStorage.getItem('bs-b3-fin'); if (FIN[v]) FINK = v; } catch (e) {}
+function setFin(k) {
+  if (!FIN[k]) k = 'ambar'; FINK = k;
+  try { localStorage.setItem('bs-b3-fin', k); } catch (e) {}
+  const t = woodTex(k), m = M.wood;
+  m.map = t.map; m.bumpMap = t.bump; Object.assign(m, t.mat); m.needsUpdate = true;
+  const sel = document.getElementById('b3Fin'); if (sel) sel.value = k;
+  if (typeof poke === 'function') poke();
 }
 // piso de estúdio: tacos de madeira escura
 function plankTex() {
@@ -528,7 +581,7 @@ function blobTex() {
 }
 
 /* ---------- materiais ---------- */
-const WOOD = woodTex(), CLEAR = clearTex();
+const WOOD = woodTex(FINK), CLEAR = clearTex();
 // microrrelevo procedural no próprio shader (sem textura nem UV): o padrão vive no espaço do objeto antes do
 // esqueleto, então acompanha o corpo. Tecido: dobras largas com vinco mais escuro, malha da camiseta e sarja
 // diagonal do jeans (some de longe, para não cintilar). Pele: poros finos e leve variação de brilho.
@@ -579,7 +632,7 @@ function microSurf(mat, kind) {
   return mat;
 }
 const M = {
-  wood: new THREE.MeshPhysicalMaterial({map: WOOD.map, bumpMap: WOOD.bump, bumpScale: .0003, roughness: .62, metalness: 0, clearcoat: 1, clearcoatRoughness: .05}),
+  wood: new THREE.MeshPhysicalMaterial(Object.assign({map: WOOD.map, bumpMap: WOOD.bump, clearcoat: 1, clearcoatRoughness: .05}, WOOD.mat)),
   woodHoop: new THREE.MeshPhysicalMaterial({map: mapleTex(), roughness: .4, metalness: 0, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide}),
   inner: new THREE.MeshStandardMaterial({color: C(0xd09a5c), roughness: .85, side: THREE.BackSide}),
   chrome: new THREE.MeshStandardMaterial({color: C(0xe2e6eb), metalness: 1, roughness: .17, roughnessMap: PBR.chrome, envMap: CHROME_ENV, envMapIntensity: 1.15}),
@@ -2822,6 +2875,8 @@ function animate(dt) {
   vs.onchange = () => { if (vs.value) goView(vs.value); };
   E('b3Play').onclick = () => { if (cfg.player.playing) cfg.stop(); else cfg.play(); };
   // motor de técnica: escolhas guardadas no aparelho; mudar recompila a partitura na hora
+  { const el = E('b3Fin'); el.innerHTML = Object.keys(FIN).map(k => `<option value="${k}">${FIN[k].nome}</option>`).join(''); el.value = FINK;
+    el.onchange = () => { toast('Acabamento: ' + FIN[el.value].nome); setTimeout(() => setFin(el.value), 30); }; }
   [['b3Mao', TEC_MAO, 'mao'], ['b3Pe', TEC_PE, 'pe'], ['b3Hat', TEC_HAT, 'hat']].forEach(([id, L, k]) => {
     const el = E(id);
     L.forEach(([v, n]) => { const o = document.createElement('option'); o.value = v; o.textContent = n; el.appendChild(o); });
@@ -3099,6 +3154,6 @@ function camView() {
   const q = new THREE.Quaternion().setFromAxisAngle(UP, -rad(S.turn));
   return {p: camera.position.clone().applyQuaternion(q).toArray(), t: controls.target.clone().applyQuaternion(q).toArray()};
 }
-return {show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
+return {show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, setFin, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
 }
 })();
