@@ -1626,7 +1626,7 @@ const RCHILD = {Hips: 'Spine', Spine: 'Spine1', Spine1: 'Spine2', Spine2: 'Neck'
   RightShoulder: 'RightArm', RightArm: 'RightForeArm', RightForeArm: 'RightHand', RightHand: 'RightHandMiddle1', LeftUpLeg: 'LeftLeg', LeftLeg: 'LeftFoot', LeftFoot: 'LeftToeBase', LeftToeBase: 'LeftToe_End',
   RightUpLeg: 'RightLeg', RightLeg: 'RightFoot', RightFoot: 'RightToeBase', RightToeBase: 'RightToe_End'};
 // dedos: [nome, curvatura de cada falange] para segurar a baqueta
-const RFING = [['Index', [.75, 1.05, .7]], ['Middle', [.95, 1.2, .75]], ['Ring', [1.1, 1.25, .75]], ['Pinky', [1.2, 1.2, .7]], ['Thumb', [.15, .45, .4]]];
+const RFING = [['Index', [.55, 1.15, .8]], ['Middle', [.85, 1.25, .8]], ['Ring', [1.0, 1.3, .8]], ['Pinky', [1.1, 1.25, .75]], ['Thumb', [.05, .25, .3]]];
 function realAttach() {
   if (!REAL.scene || !RIG) return;
   if (REAL.root && REAL.root.parent) REAL.root.parent.remove(REAL.root);
@@ -1659,7 +1659,19 @@ function realAttach() {
     const palm = V(0, -1, 0).applyQuaternion(gq), ax = new THREE.Vector3().crossVectors(d, f === 'Thumb' ? palm.clone().add(V(0, 0, 1).applyQuaternion(gq)).normalize() : palm).normalize();
     fing.push({b, q: b.quaternion.clone(), ax: ax.applyQuaternion(q0.clone().invert()), a: ang[i]});
   })));
-  REAL.root = root; REAL.B = B; REAL.bind = bind; REAL.fing = fing;
+  // pegada: a baqueta passa entre o polegar e o indicador (fulcro entre o polegar e a falange do meio do indicador)
+  // e atravessa a palma na diagonal, uns 45° em relação aos dedos, saindo embaixo, na base do mindinho
+  const grip = {};
+  ['Left', 'Right'].forEach(sd => {
+    const h = B[sd + 'Hand'], i2 = B[sd + 'HandIndex2'], t3 = B[sd + 'HandThumb3'] || B[sd + 'HandThumb2'], m1 = B[sd + 'HandMiddle1'], t1 = B[sd + 'HandThumb1'];
+    if (!h || !i2 || !t3 || !m1 || !t1) return;
+    const P0 = wp(h), q0 = h.getWorldQuaternion(new THREE.Quaternion()), up0 = V(0, 1, 0).applyQuaternion(gq);
+    const fd = wp(m1).sub(P0).normalize(), th = wp(t1).sub(P0); th.addScaledVector(fd, -th.dot(fd)).addScaledVector(up0, -th.dot(up0)).normalize();
+    const s0 = fd.clone().multiplyScalar(Math.cos(.8)).addScaledVector(th, Math.sin(.8)).addScaledVector(up0, -.12).normalize();
+    const F = wp(i2).lerp(wp(t3), .5).addScaledVector(up0, -.006).sub(P0);
+    grip[sd] = {q0, s0, u0: up0, F};
+  });
+  REAL.root = root; REAL.B = B; REAL.bind = bind; REAL.fing = fing; REAL.grip = grip;
   fing.forEach(f => f.b.quaternion.copy(f.q).multiply(new THREE.Quaternion().setFromAxisAngle(f.ax, f.a)));
   realShow();
   if (typeof LIVE === 'undefined' || !LIVE.playing) poseRig(restSt());
@@ -1710,9 +1722,22 @@ function realPose(P) {
     const cl = B[sd + 'Shoulder'].getWorldPosition(V(0, 0, 0));
     set(sd + 'Shoulder', S.clone().sub(cl).normalize(), up);
     set(sd + 'Arm', E.clone().sub(S).normalize(), u, S);
-    set(sd + 'ForeArm', Wr.clone().sub(E).normalize(), u, E);
-    const hd = W(a.H).addScaledVector(u, BD.Go * g.getWorldScale(V(0, 0, 0)).x).sub(Wr).normalize();
-    set(sd + 'Hand', hd, u, Wr);
+    const gr = REAL.grip && REAL.grip[sd];
+    if (gr) {
+      // mão girada para a baqueta (direção da baqueta e dorso) e colocada com o fulcro em cima do fulcro da baqueta
+      const f = D(a.f), Hs = W(a.H), b = B[sd + 'Hand'];
+      const up1 = u.clone().addScaledVector(f, -u.dot(f)).normalize(), u0 = gr.u0.clone().addScaledVector(gr.s0, -gr.u0.dot(gr.s0)).normalize();
+      const R = frameQ(f, up1).multiply(frameQ(gr.s0, u0).invert());
+      const Ph = Hs.clone().sub(gr.F.clone().applyQuaternion(R));
+      set(sd + 'ForeArm', Ph.clone().sub(E).normalize(), u, E);
+      const qW = R.clone().multiply(gr.q0), pq = b.parent.getWorldQuaternion(new THREE.Quaternion());
+      b.quaternion.copy(pq.invert().multiply(qW));
+      b.parent.updateWorldMatrix(true, false); b.position.copy(b.parent.worldToLocal(Ph.clone())); b.updateWorldMatrix(false, true);
+    } else {
+      set(sd + 'ForeArm', Wr.clone().sub(E).normalize(), u, E);
+      const hd = W(a.H).addScaledVector(u, BD.Go * g.getWorldScale(V(0, 0, 0)).x).sub(Wr).normalize();
+      set(sd + 'Hand', hd, u, Wr);
+    }
   });
   P.legs.forEach((l, s) => {
     const sd = s ? 'Right' : 'Left', H = W(l.hip), K = W(l.K), A = W(l.A), dt = K.clone().sub(H).normalize(), dc = A.clone().sub(K).normalize();
