@@ -326,6 +326,23 @@ function cymMaps() {
   return {map, bump};
 }
 const CYM = cymMaps();
+// casco de aço martelado (caixa): marcas de martelo sobrepostas no relevo, cromado espelhado por cima
+function hammerTex() {
+  const W = 1024, H = 256, [c, g] = cnv(W, H);
+  g.fillStyle = 'rgb(128,128,128)'; g.fillRect(0, 0, W, H);
+  let sd = 7; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 520; i++) {
+    const x = rr() * W, y = rr() * H, rx = 20 + rr() * 22, ry = rx * (.8 + rr() * .35);
+    [x - W, x, x + W].forEach(cx => {
+      if (cx + rx < 0 || cx - rx > W) return;
+      g.save(); g.translate(cx, y); g.scale(rx, ry);
+      const gr = g.createRadialGradient(-.15, -.2, 0, 0, 0, 1);
+      gr.addColorStop(0, 'rgba(70,70,70,.45)'); gr.addColorStop(.6, 'rgba(115,115,115,.2)'); gr.addColorStop(.9, 'rgba(200,200,200,.35)'); gr.addColorStop(1, 'rgba(128,128,128,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 1, 0, Math.PI * 2); g.fill(); g.restore();
+    });
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t;
+}
 let platT = null;
 // tapete redondo: tecido grafite com borda debruada e costura clara (o mesmo no app e no vídeo)
 function roundRug() {
@@ -456,7 +473,10 @@ const M = {
   gold: new THREE.MeshStandardMaterial({color: C(0xc9a24a), metalness: .85, roughness: .3}),
   brow: new THREE.MeshStandardMaterial({color: C(0x2b1b11), roughness: .85}),
   collar: new THREE.MeshStandardMaterial({color: C(0x34373d), roughness: .92}),
-  badgeIn: new THREE.MeshStandardMaterial({color: C(0x2a2620), metalness: .5, roughness: .35})
+  badgeIn: new THREE.MeshStandardMaterial({color: C(0x2a2620), metalness: .5, roughness: .35}),
+  hammered: new THREE.MeshStandardMaterial({color: C(0xc4c9ce), metalness: 1, roughness: .09, bumpMap: hammerTex(), bumpScale: .004, envMapIntensity: 1.3}),
+  gloss: new THREE.MeshPhysicalMaterial({color: C(0x050506), roughness: .12, metalness: .1, clearcoat: 1, clearcoatRoughness: .04, side: THREE.DoubleSide}),
+  blackNi: new THREE.MeshStandardMaterial({color: C(0x34363b), metalness: 1, roughness: .18, envMapIntensity: 1.2})
 };
 microSurf(M.body, 'cloth'); microSurf(M.bodySkin, 'skin');
 const PM = {
@@ -788,13 +808,15 @@ function tripod(p, x, z, h, sp, angs) {
   cyl(.02, .006, M.plastic, p, top.clone().add(V(0, .027, 0)), false);
 }
 function hoopPts(r, kind) {
-  if (kind === 'wood') return [[r + .001, -.021], [r + .021, -.021], [r + .027, -.016], [r + .029, -.006], [r + .029, .012], [r + .025, .019], [r + .019, .021], [r + .001, .021], [r + .001, -.021]];
+  // aro de madeira do bumbo, largo (uns 6 cm) como nos bumbos das fotos
+  if (kind === 'wood') return [[r + .001, -.034], [r + .025, -.034], [r + .032, -.027], [r + .035, -.012], [r + .035, .02], [r + .031, .029], [r + .023, .032], [r + .001, .032], [r + .001, -.034]];
   if (kind === 'die') return [[r + .002, -.012], [r + .0085, -.012], [r + .0095, -.004], [r + .0095, .013], [r + .0088, .0175], [r + .0068, .0205], [r + .0042, .0205], [r + .0025, .0175], [r + .002, .012], [r + .002, -.012]];
   return [[r + .002, -.012], [r + .0065, -.012], [r + .0065, .01], [r + .012, .013], [r + .012, .017], [r + .002, .017], [r + .002, -.012]];
 }
 // tambor com eixo em y: casco, peles, aros, canoas e tirantes
 function drum(d, h, o) {
   o = o || {};
+  const hw = o.hw || M.chrome;   // ferragem (canoas, tirantes, garras): cromada ou níquel preto
   const r = d / 2, g = new THREE.Group(), body = new THREE.Group();
   g.add(body);
   mesh(new THREE.CylinderGeometry(r, r, h, Q.r, 1, true), o.shell || M.wood, body);
@@ -812,28 +834,33 @@ function drum(d, h, o) {
     for (let k = -5; k <= 5; k++) { const w = mesh(wg, M.chrome, bot, false); w.rotation.z = Math.PI / 2; w.position.set(0, -.0045, k * .0045); }
     [1, -1].forEach(s => box(.012, .003, .055, M.chrome, bot, V(s * r * .86, -.0045, 0), false));
   }
-  const hp = new THREE.LatheGeometry(hoopPts(r, o.wood ? 'wood' : o.die ? 'die' : '').map(q => V2(q[0], q[1])), Q.t), hm = o.wood ? M.woodHoop : M.hoop;
+  const hp = new THREE.LatheGeometry(hoopPts(r, o.wood ? 'wood' : o.die ? 'die' : '').map(q => V2(q[0], q[1])), Q.t), hm = o.wood ? M.woodHoop : o.hoop || M.hoop;
   mesh(hp, hm, top);
   mesh(hp, hm, bot).rotation.x = Math.PI;
+  if (o.wood) {
+    // faixa preta brilhante no meio da face de fora do aro do bumbo
+    const bg = new THREE.CylinderGeometry(r + .0362, r + .0362, .03, Q.t, 1, true);
+    [[top, 1], [bot, -1]].forEach(([grp, s]) => { const b = mesh(bg, M.gloss, grp, false); b.position.y = s * .004; });
+  }
   const n = o.lugs || 8, lugH = o.wood ? .05 : .034, lg = new THREE.SphereGeometry(1, Q.s * 2, Q.s);
   const rows = o.wood ? [h * .3, -h * .3] : [h / 2 - .031, -(h / 2 - .031)], ro = o.wood ? r + .036 : o.die ? r + .016 : r + .0095, lr = r + .004;
   const rodL = o.wood ? .1 : o.die ? .07 : .06, rodG = new THREE.CylinderGeometry(.0026, .0026, rodL, 6), earG = new THREE.BoxGeometry(.013, .009, .022);
   const capG = new THREE.CylinderGeometry(.0055, .0055, .007, 8), teeG = new THREE.CylinderGeometry(.003, .003, .05, 6), clawG = new THREE.BoxGeometry(.012, .034, .014);
   for (let i = 0; i < n; i++) {
     const an = (i + .5) / n * Math.PI * 2, cx = Math.cos(an), cz = Math.sin(an);
-    rows.forEach(y => { const l = mesh(lg, M.chrome, body, false); l.position.set(cx * lr, y, cz * lr); l.rotation.y = -an; l.scale.set(.0105, lugH / 2, .0085); });
+    rows.forEach(y => { const l = mesh(lg, hw, body, false); l.position.set(cx * lr, y, cz * lr); l.rotation.y = -an; l.scale.set(.0105, lugH / 2, .0085); });
     [[top, 1], [bot, -1]].forEach(([grp, s]) => {
-      const rd = mesh(rodG, M.chrome, grp, false); rd.position.set(cx * ro, s * ((o.die ? .012 : .023) - rodL / 2), cz * ro);
+      const rd = mesh(rodG, hw, grp, false); rd.position.set(cx * ro, s * ((o.die ? .012 : .023) - rodL / 2), cz * ro);
       if (o.die) {
-        const ear = mesh(earG, M.hoop, grp, false); ear.position.set(cx * (r + .0145), s * .004, cz * (r + .0145)); ear.rotation.y = -an;
-        mesh(capG, M.chrome, grp, false).position.set(cx * ro, s * .012, cz * ro);
+        const ear = mesh(earG, o.hoop || M.hoop, grp, false); ear.position.set(cx * (r + .0145), s * .004, cz * (r + .0145)); ear.rotation.y = -an;
+        mesh(capG, hw, grp, false).position.set(cx * ro, s * .012, cz * ro);
         return;
       }
       if (o.wood) {
-        const t = mesh(teeG, M.chrome, grp, false); t.position.set(cx * ro, s * .024, cz * ro); t.rotation.set(0, Math.PI / 2 - an, Math.PI / 2);
-        const cl = mesh(clawG, M.chrome, grp, false); cl.position.set(cx * (r + .019), 0, cz * (r + .019)); cl.rotation.y = -an;
+        const t = mesh(teeG, hw, grp, false); t.position.set(cx * ro, s * .024, cz * ro); t.rotation.set(0, Math.PI / 2 - an, Math.PI / 2);
+        const cl = mesh(clawG, hw, grp, false); cl.position.set(cx * (r + .019), 0, cz * (r + .019)); cl.rotation.y = -an;
       } else if (S.hi) {
-        mesh(capG, M.chrome, grp, false).position.set(cx * ro, s * .0205, cz * ro);
+        mesh(capG, hw, grp, false).position.set(cx * ro, s * .0205, cz * ro);
       }
     });
   }
@@ -1903,9 +1930,10 @@ function build() {
     PEDCB = {cbb, bt};
   }
   // Caixa 14" x 5,5" com esteira por baixo
-  const sn = drum(.356, .14, {lugs: 10, bot: M.snareBot, wires: true});
-  box(.03, .07, .022, M.chrome, sn.userData.body, V(-.07, 0, -.192), false);
-  box(.028, .05, .02, M.chrome, sn.userData.body, V(.07, 0, .19), false);
+  // caixa de aço martelado com ferragem de níquel preto (aros, canoas e tirantes), como na foto
+  const sn = drum(.356, .14, {lugs: 10, bot: M.snareBot, wires: true, shell: M.hammered, hw: M.blackNi, hoop: M.blackNi});
+  box(.03, .07, .022, M.blackNi, sn.userData.body, V(-.07, 0, -.192), false);
+  box(.028, .05, .02, M.blackNi, sn.userData.body, V(.07, 0, .19), false);
   const snG = new THREE.Group(); snG.position.copy(SN); snG.rotation.set(-.06, 0, .04); snG.add(sn); badge(sn, inLocal(snG, V(-.4, 0, -1)));
   add('caixa', 'Caixa 14"', 'caixa', snG, [.3, .25, -.15], 'snare', 'drum', {drum: sn});
   const ss = new THREE.Group(), by = SN.y - .11;
