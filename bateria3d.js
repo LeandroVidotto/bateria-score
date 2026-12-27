@@ -77,7 +77,7 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select><select id="b3Cen" aria-label="Cenário"><option value="estudio">Estúdio de gravação</option><option value="sala">Sala 360°</option></select></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
@@ -310,8 +310,12 @@ function woodTex() {
       let k = .5 + .5 * (w - .47) + .75 * (v - .47) + .42 * (f - .5) + .12 * (cat - .5);
       k -= .3 * Math.max(0, po - .72) / .28;
       k = Math.max(0, Math.min(1, k));
-      const r = mix(50, 138, k), gg = mix(24, 70, k), bl = mix(18, 52, k), o = (y * W + x) * 4;
-      im.data[o] = mix(17, r, burst); im.data[o + 1] = mix(10, gg, burst); im.data[o + 2] = mix(8, bl, burst); im.data[o + 3] = 255;
+      // bordo âmbar (mel) envernizado, como na foto: tom dourado uniforme, figura de bordo ondulado (faixas que cruzam
+      // o veio) e só um leve escurecimento nas bordas
+      const curl = .5 + .5 * Math.sin((fy * 34 + w * 2.2 + sway * 3) * TAU), ka = Math.max(0, Math.min(1, .55 + .32 * (k - .5) + .16 * (curl - .5)));
+      const edge = .82 + .18 * Math.min(1, e / .08);
+      const r = mix(158, 228, ka) * edge, gg = mix(96, 160, ka) * edge, bl = mix(32, 70, ka) * edge, o = (y * W + x) * 4;
+      im.data[o] = r; im.data[o + 1] = gg; im.data[o + 2] = bl; im.data[o + 3] = 255;
       const bv = 128 + (f - .5) * 40 - Math.max(0, po - .72) * 90; bm.data[o] = bm.data[o + 1] = bm.data[o + 2] = bv; bm.data[o + 3] = 255;
     }
   }
@@ -472,16 +476,40 @@ function hammerTex() {
   const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; return t;
 }
 let platT = null;
-// tapete redondo: tecido grafite com borda debruada e costura clara (o mesmo no app e no vídeo)
+// tapete persa redondo como na foto: campo vermelho com arabescos creme e azul-marinho, medalhão no centro,
+// faixas de borda e franja; trama fina por cima para parecer tecido
 function roundRug() {
-  const W = 1024, m = W / 2, [c, g] = cnv(W, W);
-  g.fillStyle = '#4b4d51'; g.fillRect(0, 0, W, W);
-  for (let y = 0; y < W; y += 3) for (let x = (y / 3 % 2) * 1.5; x < W; x += 3) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${Math.random() * .05})`; g.fillRect(x, y, 2, 2); }
-  const sh = g.createRadialGradient(m, m, 40, m, m, m); sh.addColorStop(0, 'rgba(255,255,255,.04)'); sh.addColorStop(1, 'rgba(0,0,0,.12)');
-  g.fillStyle = sh; g.fillRect(0, 0, W, W);
-  g.strokeStyle = '#393b3f'; g.lineWidth = m * .075; g.beginPath(); g.arc(m, m, m * .962, 0, Math.PI * 2); g.stroke();
-  g.setLineDash([16, 10]); g.strokeStyle = 'rgba(214,216,221,.22)'; g.lineWidth = 3;
-  g.beginPath(); g.arc(m, m, m * .9, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+  const W = 1024, m = W / 2, [c, g] = cnv(W, W), TAU = Math.PI * 2;
+  let sd = 21; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#8e2a22'; g.fillRect(0, 0, W, W);
+  // arabescos do campo: folhas e flores em anéis
+  for (let ring = 0; ring < 7; ring++) {
+    const R = m * (.28 + ring * .085), n = 10 + ring * 6;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU + ring * .3, x = m + Math.cos(a) * R, y = m + Math.sin(a) * R;
+      g.save(); g.translate(x, y); g.rotate(a + Math.PI / 2);
+      g.fillStyle = ring % 2 ? 'rgba(232,214,180,.55)' : 'rgba(28,36,70,.55)';
+      g.beginPath(); g.ellipse(0, 0, 7 + rr() * 4, 16 + rr() * 6, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(200,150,70,.5)'; g.beginPath(); g.arc(0, -18, 4, 0, TAU); g.fill();
+      g.restore();
+    }
+  }
+  for (let i = 0; i < 900; i++) { const a = rr() * TAU, R = m * (.25 + rr() * .55); g.fillStyle = `rgba(${rr() < .5 ? '232,214,180' : '30,40,80'},.35)`; g.fillRect(m + Math.cos(a) * R, m + Math.sin(a) * R, 3, 3); }
+  // medalhão central em estrela
+  [[.24, '#1c2446'], [.2, '#e6d4b0'], [.16, '#a23328'], [.1, '#1c2446'], [.05, '#d8b060']].forEach(([r, col], k) => {
+    g.fillStyle = col; g.beginPath();
+    for (let i = 0; i <= 32; i++) { const a = i / 32 * TAU, rad = m * r * (i % 2 ? .82 : 1); g.lineTo(m + Math.cos(a) * rad, m + Math.sin(a) * rad); }
+    g.fill();
+  });
+  // bordas: faixa azul-marinho com desenho creme, filetes e franja
+  const band = (r0, r1, col) => { g.strokeStyle = col; g.lineWidth = m * (r1 - r0); g.beginPath(); g.arc(m, m, m * (r0 + r1) / 2, 0, TAU); g.stroke(); };
+  band(.84, .95, '#1c2446'); band(.835, .845, '#e6d4b0'); band(.945, .955, '#e6d4b0'); band(.955, .985, '#8e2a22');
+  for (let i = 0; i < 120; i++) { const a = i / 120 * TAU; g.fillStyle = i % 2 ? '#c9483a' : '#e6d4b0'; g.beginPath(); g.arc(m + Math.cos(a) * m * .895, m + Math.sin(a) * m * .895, 6, 0, TAU); g.fill(); }
+  for (let i = 0; i < 360; i++) { const a = i / 360 * TAU; g.strokeStyle = 'rgba(240,232,214,.9)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(m + Math.cos(a) * m * .985, m + Math.sin(a) * m * .985); g.lineTo(m + Math.cos(a) * m * .999, m + Math.sin(a) * m * .999); g.stroke(); }
+  // trama e desgaste leve
+  const img = g.getImageData(0, 0, W, W), d = img.data;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const o = (y * W + x) * 4, v = ((x + y) % 4 < 2 ? 6 : -6) + (rr() - .5) * 18; d[o] += v; d[o + 1] += v; d[o + 2] += v; }
+  g.putImageData(img, 0, 0);
   return c;
 }
 function drawPlat() {
@@ -603,6 +631,7 @@ const M = {
   brow: new THREE.MeshStandardMaterial({color: C(0x2b1b11), roughness: .85}),
   collar: new THREE.MeshStandardMaterial({color: C(0x34373d), roughness: .92}),
   badgeIn: new THREE.MeshStandardMaterial({color: C(0x0c0c0e), metalness: .5, roughness: .35}),
+  steel: new THREE.MeshStandardMaterial({color: C(0xdfe3e8), metalness: 1, roughness: .24, roughnessMap: PBR.chrome, envMap: CHROME_ENV, envMapIntensity: 1.15}),
   hammered: new THREE.MeshStandardMaterial({color: C(0xc4c9ce), metalness: 1, roughness: .09, bumpMap: hammerTex(), bumpScale: .004, envMap: CHROME_ENV, envMapIntensity: 1.1}),
   gloss: new THREE.MeshPhysicalMaterial({color: C(0x050506), roughness: .12, metalness: .1, clearcoat: 1, clearcoatRoughness: .04, side: THREE.DoubleSide}),
   blackNi: new THREE.MeshStandardMaterial({color: C(0x34363b), metalness: 1, roughness: .18, envMap: CHROME_ENV, envMapIntensity: 1.1})
@@ -619,30 +648,8 @@ const PM = {
 // da técnica na frente. Cada parede some quando a câmera passa para o lado de fora dela (a sala vira uma maquete aberta)
 const RM = {x0: -3.2, x1: 3.2, z0: -3, z1: 3.4, h: 3};
 const ROOM = [];
-// cenário: 'sala' usa a foto 360° (sala de estar) como fundo e como reflexo nos pratos, cromados e verniz;
-// 'estudio' é o estúdio desenhado. A foto só é baixada quando a sala é escolhida
-const CEN = {k: 'estudio', floor: null, studioEnv: scene.environment, pano: null, panoEnv: null, loading: false};
-try { const v = localStorage.getItem('bs-b3-cen2'); if (v === 'estudio' || v === 'sala') CEN.k = v; } catch (e) {}
-function setCen(k) {
-  CEN.k = k; try { localStorage.setItem('bs-b3-cen2', k); } catch (e) {}
-  const sel = document.getElementById('b3Cen'); if (sel) sel.value = k;
-  if (k === 'sala' && !CEN.pano) {
-    if (CEN.loading) return; CEN.loading = true;
-    new THREE.TextureLoader().load('sala360.jpg', t => {
-      t.mapping = THREE.EquirectangularReflectionMapping; t.encoding = THREE.sRGBEncoding;
-      const pm = new THREE.PMREMGenerator(renderer); CEN.panoEnv = pm.fromEquirectangular(t).texture; pm.dispose();
-      CEN.pano = t; CEN.loading = false; setCen(CEN.k);
-    }, undefined, () => { CEN.loading = false; setCen('estudio'); });
-    return;
-  }
-  const sala = k === 'sala' && CEN.pano;
-  scene.background = sala ? CEN.pano : C(0x0b0e13);
-  scene.backgroundIntensity = sala ? .85 : 1;
-  scene.environment = sala ? CEN.panoEnv : CEN.studioEnv;
-  [M.chrome, M.hoop, M.hammered, M.blackNi].forEach(m => { m.envMap = sala ? null : CHROME_ENV; m.needsUpdate = true; });
-  if (CEN.floor) CEN.floor.visible = !sala;
-  if (typeof poke === 'function') poke();
-}
+// cenário: só o estúdio de gravação (a sala 360° saiu)
+const CEN = {floor: null};
 const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
 {
   const W = RM.x1 - RM.x0, D = RM.z1 - RM.z0, cx = (RM.x0 + RM.x1) / 2, cz = (RM.z0 + RM.z1) / 2;
@@ -874,7 +881,6 @@ function studioGear(wL, wR, D) {
 // esconde as paredes que ficam entre a câmera e a bateria
 function roomCull(cam) {
   const c = cam.position;
-  if (CEN.k === 'sala' && CEN.pano) { ROOM.forEach(r => { r.g.visible = false; }); return; }
   ROOM.forEach(r => {
     if (r.ceil) r.g.visible = c.y < RM.h - .45;
     else if (r.corner) r.g.visible = c.x > RM.x0 + .3 && c.x < RM.x1 - .3 && c.z > RM.z0 + .3 && c.z < RM.z1 - .3;
@@ -2014,7 +2020,7 @@ function build() {
     lathe([[.0125, -.024], [.0185, -.024], [.02, -.021], [.02, .021], [.0185, .025], [.009, .027], [.0085, .033], [.0005, .034]], M.chrome, hold, Q.s * 3).position.set(KX, JB, HZ);
   }
   [[.254, .203, .13, .78, -.07, .1, 'tom1', 'Tom 10"', [.25, .45, .2]], [.305, .229, -.27, .79, -.05, -.1, 'tom2', 'Tom 12"', [-.25, .45, .2]]].forEach(([d, h, x, y, z, rz, snd, name, ex]) => {
-    const t = drum(d, h, {lugs: 6, die: true, top: M.clearHead, bot: M.clearBot});
+    const t = drum(d, h, {lugs: 6, die: true});
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.38, 0, rz); w.add(t); badge(t, inLocal(w, V(0, 0, 1)));
     const k = Math.sign(x - KX), px = KX + k * (k > 0 ? .037 : .032);
     // direção, no casco inclinado, de onde sai a placa: virada para o tubo deste tom
@@ -2129,9 +2135,10 @@ function build() {
   }
   // Caixa 14" x 5,5" com esteira por baixo
   // caixa de aço martelado com ferragem de níquel preto (aros, canoas e tirantes), como na foto
-  const sn = drum(.356, .14, {lugs: 10, bot: M.snareBot, wires: true, shell: M.hammered, hw: M.blackNi, hoop: M.blackNi});
-  box(.03, .07, .022, M.blackNi, sn.userData.body, V(-.07, 0, -.192), false);
-  box(.028, .05, .02, M.blackNi, sn.userData.body, V(.07, 0, .19), false);
+  // caixa de aço cromado liso com ferragem cromada, como na foto
+  const sn = drum(.356, .14, {lugs: 10, bot: M.snareBot, wires: true, shell: M.steel});
+  box(.03, .07, .022, M.chrome, sn.userData.body, V(-.07, 0, -.192), false);
+  box(.028, .05, .02, M.chrome, sn.userData.body, V(.07, 0, .19), false);
   const snG = new THREE.Group(); snG.position.copy(SN); snG.rotation.set(-.06, 0, .04); snG.add(sn); badge(sn, inLocal(snG, V(-.4, 0, -1)));
   add('caixa', 'Caixa 14"', 'caixa', snG, [.3, .25, -.15], 'snare', 'drum', {drum: sn});
   const ss = new THREE.Group(), by = SN.y - .11;
@@ -2144,7 +2151,7 @@ function build() {
 
   // Surdos 14" x 14" e 16" x 16" com pés
   [[.356, .356, -.44, .66, -.47, 'surdo1', 'Surdo 14"', [-.35, .15, -.3], [60, 180, 300]], [.406, .406, -.73, .66, -.79, 'surdo2', 'Surdo 16"', [-.5, .15, -.35], [0, 120, 240]]].forEach(([d, h, x, top, z, snd, name, ex, legs]) => {
-    const t = drum(d, h, {lugs: 8, die: true, top: M.clearHead, bot: M.clearBot}), r = d / 2, y = top - h / 2;
+    const t = drum(d, h, {lugs: 8, die: true}), r = d / 2, y = top - h / 2;
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.05, 0, -.04); w.add(t); badge(t, inLocal(w, V(0, 0, 1)), h * .1);
     // pés: suporte fundido com placa curva no casco e bloco onde a perna passa inclinada, parafuso em T e trava de memória;
     // perna reta de 12,7 mm paralela ao casco, como no surdo real, sobrando acima do suporte, e pé de borracha largo
@@ -2825,11 +2832,9 @@ function animate(dt) {
   E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; if (RIG && RIG.bands) RIG.bands.forEach(b => { b.visible = TEC.ver; }); poke(); };
   E('b3Spin').onclick = () => setSpin(!S.spin);
   E('b3Pip').onclick = () => setPip(!PIP.on);
-  E('b3Cen').onchange = e => setCen(e.target.value);
   E('b3Real').onchange = e => setReal(e.target.value === '1');
   E('b3Fx').onclick = () => setFx(!POST.on);
   setFx(POST.on);
-  setCen(CEN.k);
   setPip(PIP.on);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
   E('b3Close').onclick = () => hide();
