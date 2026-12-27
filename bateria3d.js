@@ -121,8 +121,8 @@ function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.
 function tex(c) { const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return t; }
 {
   const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene(), pg = new THREE.PlaneGeometry(4.2, 5.2);
-  es.background = new THREE.Color(0x090b0e);
-  [[0xfff8eb, 0, 8, 0], [0xffd59e, 8, 3.5, 5], [0x8cc8ff, -8, 3.5, 3], [0xfef08a, 0, 4.5, -8]].forEach(([col, x, y, z]) => {
+  es.background = new THREE.Color(0x101114);   // estúdio claro nos reflexos: cromados brilhantes como nas fotos
+  [[0xfff8eb, 0, 8, 0], [0xffd59e, 8, 3.5, 5], [0xe8f2ff, -8, 3.5, 3], [0xfef08a, 0, 4.5, -8], [0xffffff, 6, 5, -6], [0xffe6c4, -6, 5, -6], [0x6a5a48, 0, -6, 0], [0xffffff, 8, 6, -1], [0xffffff, -8, 6, -1], [0xfff4e0, 3, 7, 7], [0xfff4e0, -3, 7, 7]].forEach(([col, x, y, z]) => {
     const m = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({color: col, side: THREE.DoubleSide}));
     m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m);
   });
@@ -174,15 +174,15 @@ function woodTex() {
   const fbm = (x, y, per) => { let s = 0, a = .5, f = 1; for (let o = 0; o < 4; o++) { s += a * vn(x * f, y * f, per * f); a *= .5; f *= 2; } return s; };
   const NX = 5, NY = 2, TAU = Math.PI * 2;
   for (let y = 0; y < H; y++) {
-    const fy = y / H, e = Math.min(fy, 1 - fy), q = Math.min(1, Math.max(0, (e - .03) / .3)), burst = Math.pow(q * q * (3 - 2 * q), 1.4) * (.9 + .1 * Math.sin(Math.min(1, e / .5) * Math.PI / 2));
+    const fy = y / H, e = Math.min(fy, 1 - fy), q = Math.min(1, Math.max(0, (e - .02) / .38)), burst = Math.pow(q * q * (3 - 2 * q), 1.4) * (.9 + .1 * Math.sin(Math.min(1, e / .5) * Math.PI / 2));
     for (let x = 0; x < W; x++) {
       const px = x / W * NX, py = fy * NY, qx = fbm(px, py, NX), qy = fbm(px + 5, py + 1.7, NX);
       const w = fbm(px + 1.8 * qx, py + 1.8 * qy, NX), ww = fbm(px * 3 + 7, py * 3, NX * 3);
       const fig = .5 + .5 * Math.sin((fy * 7 + w * 3.6 + qx * 1.2) * TAU), fine = .5 + .5 * Math.sin((fy * 46 + w * 12 + ww * 5) * TAU);
       const bur = fbm(px * 5.5 + 2.6 * qx, py * 5.5 + 2.6 * qy, NX * 5.5), eye = Math.pow(Math.abs(Math.sin((bur * 9 + w * 4) * TAU * .5)), 6);
-      let k = .42 + .16 * fig + .07 * fine + .5 * (w - .5) + .12 * (ww - .5) + .12 * (bur - .5) - .04 * eye;   // figura flameada, pouca raiz
+      let k = .46 + .12 * fig + .05 * fine + .55 * (w - .5) + .2 * (ww - .5) + .26 * (bur - .5) - .08 * eye;   // figura e veios marcados (freixo), pouca raiz
       k = Math.max(0, Math.min(1, k));
-      const r = 50 + 136 * k, gg = 36 + 114 * k, bl = 25 + 85 * k;
+      const r = 46 + 176 * k, gg = 30 + 128 * k, bl = 18 + 82 * k;
       const o = (y * W + x) * 4;
       im.data[o] = 8 + (r - 8) * burst; im.data[o + 1] = 6 + (gg - 6) * burst; im.data[o + 2] = 5 + (bl - 5) * burst; im.data[o + 3] = 255;
       const bv = 128 + (fig - .5) * 36 + (fine - .5) * 22; bm.data[o] = bm.data[o + 1] = bm.data[o + 2] = bv; bm.data[o + 3] = 255;
@@ -196,12 +196,12 @@ function woodTex() {
 // piso de estúdio: tacos de madeira escura
 function plankTex() {
   const W = 1024, [c, g] = cnv(W, W), n = 12, pw = W / n;
-  g.fillStyle = '#120c08'; g.fillRect(0, 0, W, W);
+  g.fillStyle = '#4a3020'; g.fillRect(0, 0, W, W);
   for (let i = 0; i < n; i++) {
     let y = -Math.random() * 600;
     while (y < W) {
       const L = 320 + Math.random() * 480, t = Math.random();
-      g.fillStyle = `rgb(${44 + t * 22 | 0},${29 + t * 15 | 0},${20 + t * 10 | 0})`;
+      g.fillStyle = `rgb(${150 + t * 45 | 0},${102 + t * 32 | 0},${60 + t * 22 | 0})`;
       g.fillRect(i * pw + 1.5, y + 1.5, pw - 3, L - 3);
       for (let k = 0; k < 9; k++) {
         const gx = i * pw + 4 + Math.random() * (pw - 8);
@@ -330,12 +330,12 @@ let platT = null;
 // tapete redondo: tecido grafite com borda debruada e costura clara (o mesmo no app e no vídeo)
 function roundRug() {
   const W = 1024, m = W / 2, [c, g] = cnv(W, W);
-  g.fillStyle = '#25272b'; g.fillRect(0, 0, W, W);
+  g.fillStyle = '#4b4d51'; g.fillRect(0, 0, W, W);
   for (let y = 0; y < W; y += 3) for (let x = (y / 3 % 2) * 1.5; x < W; x += 3) { g.fillStyle = `rgba(${Math.random() < .5 ? '0,0,0' : '255,255,255'},${Math.random() * .05})`; g.fillRect(x, y, 2, 2); }
   const sh = g.createRadialGradient(m, m, 40, m, m, m); sh.addColorStop(0, 'rgba(255,255,255,.04)'); sh.addColorStop(1, 'rgba(0,0,0,.12)');
   g.fillStyle = sh; g.fillRect(0, 0, W, W);
-  g.strokeStyle = '#18191c'; g.lineWidth = m * .075; g.beginPath(); g.arc(m, m, m * .962, 0, Math.PI * 2); g.stroke();
-  g.setLineDash([16, 10]); g.strokeStyle = 'rgba(214,216,221,.6)'; g.lineWidth = 3.5;
+  g.strokeStyle = '#393b3f'; g.lineWidth = m * .075; g.beginPath(); g.arc(m, m, m * .962, 0, Math.PI * 2); g.stroke();
+  g.setLineDash([16, 10]); g.strokeStyle = 'rgba(214,216,221,.22)'; g.lineWidth = 3;
   g.beginPath(); g.arc(m, m, m * .9, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
   return c;
 }
@@ -496,16 +496,16 @@ function setCen(k) {
 const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
 {
   const W = RM.x1 - RM.x0, D = RM.z1 - RM.z0, cx = (RM.x0 + RM.x1) / 2, cz = (RM.z0 + RM.z1) / 2;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map: PLANK, color: C(0x9a7e6c), roughness: .78, metalness: .02}));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map: PLANK, color: C(0xd8cfc4), roughness: .55, metalness: .02}));
   floor.rotation.x = -Math.PI / 2; floor.position.set(cx, -.002, cz); floor.receiveShadow = true; scene.add(floor); CEN.floor = floor;
   const plaster = new THREE.MeshStandardMaterial({color: C(0x202126), roughness: .95, metalness: 0});
-  const felt = new THREE.MeshStandardMaterial({color: C(0x08080a), roughness: 1});
-  const fabric = [0x40434b, 0x4d4842, 0x93452a].map(c => new THREE.MeshStandardMaterial({color: C(c), roughness: .98, metalness: 0}));
-  const oak = new THREE.MeshStandardMaterial({color: C(0xb7804a), roughness: .62, metalness: .02});
+  const felt = new THREE.MeshStandardMaterial({color: C(0x08080a), roughness: 1}), navy = new THREE.MeshStandardMaterial({color: C(0x18203a), roughness: 1});
+  const fabric = [0x3a3d43, 0x47494f, 0x2c2f35].map(c => new THREE.MeshStandardMaterial({color: C(c), roughness: .98, metalness: 0}));
+  const oak = new THREE.MeshStandardMaterial({color: C(0xd09a5e), roughness: .55, metalness: .02});
   const led = new THREE.MeshBasicMaterial({color: C(0xffc78a)});
   const wash = (w, h) => {   // luz do LED lavando a parede: degradê que some para baixo
     const [c, g] = cnv(16, 256), gr = g.createLinearGradient(0, 0, 0, 256);
-    gr.addColorStop(0, 'rgba(255,178,104,.7)'); gr.addColorStop(.3, 'rgba(255,160,90,.24)'); gr.addColorStop(1, 'rgba(255,150,80,0)');
+    gr.addColorStop(0, 'rgba(255,190,120,.32)'); gr.addColorStop(.3, 'rgba(255,170,100,.1)'); gr.addColorStop(1, 'rgba(255,150,80,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 16, 256);
     return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({map: tex(c), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending}));
   };
@@ -519,9 +519,9 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
   };
   // atrás do baterista: ripas de carvalho sobre feltro preto, com fita de LED no alto e embaixo
   {
-    const g = wall(W, cx, RM.z0, 0, V(0, 0, 1)), sw = .034, gap = .052, n = Math.floor((W - .4) / gap), hh = RM.h - .5;
-    const bk = new THREE.Mesh(new THREE.PlaneGeometry(n * gap + .06, hh + .06), felt); bk.position.set(0, .25 + hh / 2, .004); g.add(bk);
-    const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(sw, hh, .022), oak, n), mx = new THREE.Matrix4(), col = new THREE.Color();
+    const g = wall(W, cx, RM.z0, 0, V(0, 0, 1)), sw = .07, gap = .14, n = Math.floor((W - .4) / gap), hh = RM.h - .5;
+    const bk = new THREE.Mesh(new THREE.PlaneGeometry(n * gap + .06, hh + .06), navy); bk.position.set(0, .25 + hh / 2, .004); g.add(bk);
+    const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(sw, hh, .045), oak, n), mx = new THREE.Matrix4(), col = new THREE.Color();
     for (let i = 0; i < n; i++) {
       mx.makeTranslation(-n * gap / 2 + gap * (i + .5), .25 + hh / 2, .03); sl.setMatrixAt(i, mx);
       const t = .82 + Math.random() * .3; sl.setColorAt(i, col.setRGB(t, t * .97, t * .93));
@@ -632,8 +632,21 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
   // teto escuro com nuvem acústica e spots quentes sobre a bateria
   {
     const g = new THREE.Group(); scene.add(g);
-    const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({color: C(0x0b0b0d), roughness: .95}));
+    const ceT = plankTex(); ceT.repeat.set(2, 2);
+    const ce = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map: ceT, color: C(0x8a7a6a), roughness: .8}));
     ce.rotation.x = Math.PI / 2; ce.position.set(cx, RM.h, cz); g.add(ce);
+    // vigas de madeira e trilhos pretos com spots, como nos estúdios das fotos
+    const beamM = new THREE.MeshStandardMaterial({color: C(0x7a5232), roughness: .7});
+    for (let i = 0; i < 7; i++) { const bm = new THREE.Mesh(new THREE.BoxGeometry(W, .2, .14), beamM); bm.position.set(cx, RM.h - .1, RM.z0 + .5 + i * (D - 1) / 6); g.add(bm); }
+    const blk = new THREE.MeshStandardMaterial({color: C(0x111214), roughness: .5, metalness: .4}), lens = new THREE.MeshBasicMaterial({color: C(0xfff1d8)});
+    [-1.3, 1.3].forEach(x => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, D - 1.2), blk); rail.position.set(x, RM.h - .23, cz); g.add(rail);
+      for (let j = 0; j < 5; j++) {
+        const sp = new THREE.Group(); sp.position.set(x, RM.h - .26, RM.z0 + 1 + j * (D - 2) / 4); sp.rotation.x = .5 * (j < 2 ? 1 : -1); sp.rotation.z = -Math.sign(x) * .35; g.add(sp);
+        const can = new THREE.Mesh(new THREE.CylinderGeometry(.045, .05, .14, 14), blk); can.position.y = -.08; sp.add(can);
+        const ln = new THREE.Mesh(new THREE.CircleGeometry(.04, 14), lens); ln.rotation.x = Math.PI / 2; ln.position.y = -.151; sp.add(ln);
+      }
+    });
     const cl = new THREE.Mesh(new THREE.BoxGeometry(2.8, .08, 2.4), fabric[1]); cl.position.set(0, RM.h - .35, -.3); g.add(cl);
     const dl = new THREE.CircleGeometry(.055, 24), dm = new THREE.MeshBasicMaterial({color: C(0xfff0d6)});
     [[-.9, -1.1], [0, -1.1], [.9, -1.1], [-.9, .5], [0, .5], [.9, .5]].forEach(([x, z]) => { const d = new THREE.Mesh(dl, dm); d.rotation.x = Math.PI / 2; d.position.set(x, RM.h - .395, z); g.add(d); });
@@ -831,9 +844,9 @@ function drum(d, h, o) {
 function badge(t, dir, y) {
   const u = t.userData, st = Math.PI * 2 / u.n, a = Math.PI / 2 - Math.round((Math.PI / 2 - Math.atan2(dir.x, dir.z)) / st) * st;
   const b = new THREE.Group(); b.position.set(Math.sin(a) * (u.r + .0012), y || 0, Math.cos(a) * (u.r + .0012)); b.rotation.y = a;
-  mesh(new THREE.BoxGeometry(.038, .019, .0024), M.chrome, b, false);
-  mesh(new THREE.BoxGeometry(.032, .013, .0032), M.badgeIn, b, false);
-  mesh(new THREE.BoxGeometry(.018, .0016, .0038), M.chrome, b, false);
+  mesh(new THREE.BoxGeometry(.046, .024, .0024), M.gold, b, false);
+  mesh(new THREE.BoxGeometry(.039, .017, .0032), M.badgeIn, b, false);
+  mesh(new THREE.BoxGeometry(.022, .002, .0038), M.gold, b, false);
   u.body.add(b);
 }
 const inLocal = (w, d) => d.clone().applyQuaternion(w.quaternion.clone().invert());
