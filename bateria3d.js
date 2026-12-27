@@ -77,7 +77,7 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select><select id="b3Cen" aria-label="Cenário"><option value="estudio">Estúdio de gravação</option><option value="sala">Sala 360°</option></select></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select><select id="b3Cen" aria-label="Cenário"><option value="estudio">Estúdio de gravação</option><option value="sala">Sala 360°</option></select></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
@@ -98,6 +98,95 @@ renderer.setClearColor(0x000000, 0);
 
 const scene = new THREE.Scene();
 scene.background = C(0x0b0e13);
+
+/* ---------- pós-processamento: HDR, bloom emissivo e color grading ----------
+   A cena é desenhada em ponto flutuante (HDR linear, com MSAA); as partes acima do limiar de brilho (LEDs, luz REC,
+   spots, reflexos fortes no cromado e nos pratos) viram um brilho borrado em 4 níveis que é somado de volta; no fim,
+   tone mapping ACES, gradação de cor (sombras levemente frias, luzes quentes, contraste, saturação) e vinheta. */
+const POST = {on: true, w: 0, h: 0, rt: null, mips: [], q: null, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
+  bloom: .24, thr: 2.0, knee: .7, exposure: 1.16, contrast: 1.07, sat: 1.07, vig: .28,
+  lift: [-.006, .0, .012], gain: [1.035, 1.0, .965]};
+try { if (localStorage.getItem('bs-b3-fx') === '0') POST.on = false; } catch (e) {}
+const PQ_V = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+const PQ = {
+  bright: new THREE.ShaderMaterial({uniforms: {t: {value: null}, thr: {value: 1}, knee: {value: .5}}, vertexShader: PQ_V, depthTest: false, depthWrite: false,
+    fragmentShader: `uniform sampler2D t; uniform float thr, knee; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(t, vUv).rgb; float l = max(c.r, max(c.g, c.b));
+        float s = clamp(l - thr + knee, 0., 2. * knee); s = s * s / (4. * knee + 1e-4); float w = max(s, l - thr) / max(l, 1e-4);
+        gl_FragColor = vec4(min(c * w, vec3(40.)), 1.); }`}),
+  blur: new THREE.ShaderMaterial({uniforms: {t: {value: null}, d: {value: new THREE.Vector2()}}, vertexShader: PQ_V, depthTest: false, depthWrite: false,
+    fragmentShader: `uniform sampler2D t; uniform vec2 d; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(t, vUv).rgb * .2270270;
+        c += (texture2D(t, vUv + d * 1.3846154).rgb + texture2D(t, vUv - d * 1.3846154).rgb) * .3162162;
+        c += (texture2D(t, vUv + d * 3.2307692).rgb + texture2D(t, vUv - d * 3.2307692).rgb) * .0702703;
+        gl_FragColor = vec4(c, 1.); }`}),
+  final: new THREE.ShaderMaterial({uniforms: {t: {value: null}, b0: {value: null}, b1: {value: null}, b2: {value: null}, b3: {value: null}, bloom: {value: .4}, exposure: {value: 1},
+      contrast: {value: 1}, sat: {value: 1}, vig: {value: .25}, lift: {value: new THREE.Vector3()}, gain: {value: new THREE.Vector3(1, 1, 1)}, asp: {value: 1}},
+    vertexShader: PQ_V, depthTest: false, depthWrite: false,
+    fragmentShader: `uniform sampler2D t, b0, b1, b2, b3; uniform float bloom, exposure, contrast, sat, vig, asp; uniform vec3 lift, gain; varying vec2 vUv;
+      vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .4329510) + .238081; return a / b; }
+      vec3 aces(vec3 c){ const mat3 I = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));
+        const mat3 O = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));
+        c *= exposure / .6; c = I * c; c = RRTAndODTFit(c); c = O * c; return clamp(c, 0., 1.); }
+      vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
+      void main(){
+        vec4 s = texture2D(t, vUv); vec3 c = s.rgb;
+        vec3 bl = texture2D(b0, vUv).rgb * .5 + texture2D(b1, vUv).rgb * .7 + texture2D(b2, vUv).rgb * .9 + texture2D(b3, vUv).rgb;
+        c += bl * bloom;
+        c = aces(c);
+        // gradação: lift/gain por canal (sombras frias, luzes quentes), contraste em volta do cinza médio e saturação
+        c = c * gain + lift * (1. - c);
+        c = (c - .5) * contrast + .5;
+        float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, sat);
+        vec2 q = (vUv - .5) * vec2(asp, 1.); c *= 1. - vig * smoothstep(.35, 1.15, length(q) * 1.15);
+        c = toSRGB(clamp(c, 0., 1.));
+        float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - .5;   // pontilhado contra faixas no degradê
+        gl_FragColor = vec4(c + n / 255., 1.); }`})
+};
+POST.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), PQ.final); POST.q.frustumCulled = false;
+const PSC = new THREE.Scene(); PSC.add(POST.q);
+function postSize(w, h) {
+  w = Math.max(2, w | 0); h = Math.max(2, h | 0);
+  if (POST.rt && POST.w === w && POST.h === h) return;
+  if (POST.rt) { POST.rt.dispose(); POST.mips.forEach(m => { m[0].dispose(); m[1].dispose(); }); }
+  const isGL2 = renderer.capabilities.isWebGL2, T = isGL2 ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  POST.rt = new THREE.WebGLRenderTarget(w, h, {type: T, samples: isGL2 ? 4 : 0});
+  POST.mips = [2, 4, 8, 16].map(d => [0, 1].map(() => new THREE.WebGLRenderTarget(Math.max(1, w / d | 0), Math.max(1, h / d | 0), {type: T, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter})));
+  POST.w = w; POST.h = h;
+}
+function pq(mat, target) { POST.q.material = mat; renderer.setRenderTarget(target); renderer.render(PSC, POST.cam); }
+// desenha a cena com os efeitos no retângulo (x, y, w, h) em pixels de CSS do canvas (y a partir de baixo)
+function postRender(cam, x, y, w, h) {
+  const pr = renderer.getPixelRatio();
+  postSize(w * pr, h * pr);
+  const tm = renderer.toneMapping, oe = renderer.outputEncoding, sc = renderer.getScissorTest();
+  renderer.toneMapping = THREE.NoToneMapping;
+  renderer.setScissorTest(false);
+  renderer.setRenderTarget(POST.rt); renderer.clear(); renderer.render(scene, cam);
+  PQ.bright.uniforms.t.value = POST.rt.texture; PQ.bright.uniforms.thr.value = POST.thr; PQ.bright.uniforms.knee.value = POST.knee;
+  pq(PQ.bright, POST.mips[0][0]);
+  let src = POST.mips[0][0];
+  POST.mips.forEach((m, i) => {
+    if (i) { PQ.blur.uniforms.t.value = src.texture; PQ.blur.uniforms.d.value.set(0, 0); pq(PQ.blur, m[0]); }
+    PQ.blur.uniforms.t.value = m[0].texture; PQ.blur.uniforms.d.value.set(1 / m[0].width, 0); pq(PQ.blur, m[1]);
+    PQ.blur.uniforms.t.value = m[1].texture; PQ.blur.uniforms.d.value.set(0, 1 / m[0].height); pq(PQ.blur, m[0]);
+    src = m[0];
+  });
+  const U = PQ.final.uniforms;
+  U.t.value = POST.rt.texture; [0, 1, 2, 3].forEach(i => { U['b' + i].value = POST.mips[i][0].texture; });
+  U.bloom.value = POST.bloom; U.exposure.value = POST.exposure; U.contrast.value = POST.contrast; U.sat.value = POST.sat; U.vig.value = POST.vig;
+  U.lift.value.set(...POST.lift); U.gain.value.set(...POST.gain); U.asp.value = w / h;
+  renderer.setRenderTarget(null);
+  renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true);
+  POST.q.material = PQ.final; renderer.render(PSC, POST.cam);
+  renderer.setScissorTest(sc); renderer.toneMapping = tm; renderer.outputEncoding = oe;
+}
+function setFx(on) {
+  POST.on = on; try { localStorage.setItem('bs-b3-fx', on ? '1' : '0'); } catch (e) {}
+  const b = document.getElementById('b3Fx'); if (b) b.setAttribute('aria-pressed', on);
+  if (typeof poke === 'function') poke();
+}
+
 scene.fog = new THREE.FogExp2(C(0x0b0e13), .045);
 const camera = new THREE.PerspectiveCamera(32, 1, .05, 80);
 const HOME = new THREE.Vector3(0, .74, 0);
@@ -131,6 +220,29 @@ function tex(c) { const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBE
 }
 
 // reflexo só das ferragens: teto com softboxes, horizonte escuro e piso, para o cromado ter contraste de espelho em qualquer ângulo
+// mapas PBR procedurais: microrriscos para o cromado (rugosidade), revestimento da pele (relevo e rugosidade) e
+// tábuas do piso (relevo dos veios e das juntas, rugosidade variando por tábua)
+function microTex(kind) {
+  const N = 512, [c, g] = cnv(N, N);
+  g.fillStyle = kind === 'coat' ? '#9a9a9a' : '#6e6e6e'; g.fillRect(0, 0, N, N);
+  const img = g.getImageData(0, 0, N, N), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const v = (Math.random() - .5) * (kind === 'coat' ? 70 : 26); d[i] += v; d[i + 1] += v; d[i + 2] += v; }
+  g.putImageData(img, 0, 0);
+  if (kind === 'chrome') {
+    // riscos finos de uso em todas as direções (mais rugosos que o cromado em volta)
+    for (let i = 0; i < 260; i++) {
+      const x = Math.random() * N, y = Math.random() * N, a = Math.random() * Math.PI, l = 10 + Math.random() * 70;
+      g.strokeStyle = `rgba(255,255,255,${.08 + Math.random() * .25})`; g.lineWidth = .6 + Math.random();
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+    }
+    // manchas de dedo, bem leves
+    for (let i = 0; i < 18; i++) { const x = Math.random() * N, y = Math.random() * N, r = 12 + Math.random() * 30, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,.14)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  if (kind === 'chrome') t.repeat.set(3, 3); else t.repeat.set(2, 2);
+  return t;
+}
+const PBR = {chrome: microTex('chrome'), coat: microTex('coat')};
 const CHROME_ENV = (() => {
   const W = 1024, H = 512, [c, g] = cnv(W, H), gr = g.createLinearGradient(0, 0, 0, H);
   [[0, '#ffffff'], [.2, '#dfe6ee'], [.4, '#a9b4c0'], [.485, '#eef2f6'], [.505, '#20242a'], [.6, '#3d3a38'], [.8, '#8d8780'], [1, '#c4beb6']].forEach(q => gr.addColorStop(q[0], q[1]));
@@ -442,11 +554,11 @@ const M = {
   wood: new THREE.MeshPhysicalMaterial({map: WOOD.map, bumpMap: WOOD.bump, bumpScale: .0003, roughness: .62, metalness: 0, clearcoat: 1, clearcoatRoughness: .05}),
   woodHoop: new THREE.MeshPhysicalMaterial({map: mapleTex(), roughness: .4, metalness: 0, clearcoat: 1, clearcoatRoughness: .06, side: THREE.DoubleSide}),
   inner: new THREE.MeshStandardMaterial({color: C(0xd09a5c), roughness: .85, side: THREE.BackSide}),
-  chrome: new THREE.MeshStandardMaterial({color: C(0xe2e6eb), metalness: 1, roughness: .1, envMap: CHROME_ENV, envMapIntensity: 1.15}),
-  hoop: new THREE.MeshStandardMaterial({color: C(0xf1f4f8), metalness: 1, roughness: .07, envMap: CHROME_ENV, envMapIntensity: 1.2, side: THREE.DoubleSide}),
+  chrome: new THREE.MeshStandardMaterial({color: C(0xe2e6eb), metalness: 1, roughness: .17, roughnessMap: PBR.chrome, envMap: CHROME_ENV, envMapIntensity: 1.15}),
+  hoop: new THREE.MeshStandardMaterial({color: C(0xf1f4f8), metalness: 1, roughness: .13, roughnessMap: PBR.chrome, envMap: CHROME_ENV, envMapIntensity: 1.2, side: THREE.DoubleSide}),
   dark: new THREE.MeshStandardMaterial({color: C(0x2a2e34), metalness: .75, roughness: .35}),
   plastic: new THREE.MeshStandardMaterial({color: C(0x15171a), metalness: .1, roughness: .5}),
-  head: new THREE.MeshStandardMaterial({map: headTex('top'), roughness: .68, metalness: .04}),
+  head: new THREE.MeshStandardMaterial({map: headTex('top'), roughness: .8, roughnessMap: PBR.coat, bumpMap: PBR.coat, bumpScale: .0006, metalness: .04}),
   front: new THREE.MeshStandardMaterial({map: headTex('front'), roughness: .22, metalness: .14}),
   reso: new THREE.MeshStandardMaterial({map: headTex('reso'), roughness: .7, metalness: .04}),
   clear: new THREE.MeshPhysicalMaterial({color: C(0xe0f2fe), transparent: true, opacity: .44, roughness: .14, metalness: .04, clearcoat: .5, side: THREE.DoubleSide}),
@@ -534,13 +646,13 @@ function setCen(k) {
 const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
 {
   const W = RM.x1 - RM.x0, D = RM.z1 - RM.z0, cx = (RM.x0 + RM.x1) / 2, cz = (RM.z0 + RM.z1) / 2;
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map: PLANK, color: C(0xd8cfc4), roughness: .55, metalness: .02}));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({map: PLANK, bumpMap: PLANK, bumpScale: .0025, roughnessMap: PLANK, color: C(0xd8cfc4), roughness: .75, metalness: .02}));
   floor.rotation.x = -Math.PI / 2; floor.position.set(cx, -.002, cz); floor.receiveShadow = true; scene.add(floor); CEN.floor = floor;
   const plaster = new THREE.MeshStandardMaterial({color: C(0x202126), roughness: .95, metalness: 0});
   const felt = new THREE.MeshStandardMaterial({color: C(0x08080a), roughness: 1}), navy = new THREE.MeshStandardMaterial({color: C(0x18203a), roughness: 1});
   const fabric = [0x3a3d43, 0x47494f, 0x2c2f35].map(c => new THREE.MeshStandardMaterial({color: C(c), roughness: .98, metalness: 0}));
   const oak = new THREE.MeshStandardMaterial({color: C(0xd09a5e), roughness: .55, metalness: .02});
-  const led = new THREE.MeshBasicMaterial({color: C(0xffc78a)});
+  const led = new THREE.MeshBasicMaterial({color: C(0xffc78a).multiplyScalar(3.2)});
   const wash = (w, h) => {   // luz do LED lavando a parede: degradê que some para baixo
     const [c, g] = cnv(16, 256), gr = g.createLinearGradient(0, 0, 0, 256);
     gr.addColorStop(0, 'rgba(255,190,120,.32)'); gr.addColorStop(.3, 'rgba(255,170,100,.1)'); gr.addColorStop(1, 'rgba(255,150,80,0)');
@@ -603,7 +715,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
     // luz de gravação acesa acima do vidro
     const [rc, rg] = cnv(256, 80); rg.fillStyle = '#1a0606'; rg.fillRect(0, 0, 256, 80); rg.fillStyle = '#ff2b2b'; rg.font = 'bold 54px sans-serif'; rg.textAlign = 'center'; rg.textBaseline = 'middle';
     rg.shadowColor = '#ff2b2b'; rg.shadowBlur = 18; rg.fillText('● REC', 128, 42);
-    const rec = new THREE.Mesh(new THREE.BoxGeometry(.5, .16, .05), [fr, fr, fr, fr, new THREE.MeshBasicMaterial({map: tex(rc)}), fr]); rec.position.set(0, wy + wh / 2 + .32, .03); g.add(rec);
+    const rec = new THREE.Mesh(new THREE.BoxGeometry(.5, .16, .05), [fr, fr, fr, fr, new THREE.MeshBasicMaterial({map: tex(rc), color: new THREE.Color(2.6, 2.6, 2.6)}), fr]); rec.position.set(0, wy + wh / 2 + .32, .03); g.add(rec);
     // sala de controle atrás do vidro (espaço do grupo: z negativo é atrás da parede)
     const cr = new THREE.Group(); g.add(cr);
     const dk = new THREE.MeshStandardMaterial({color: C(0x15161a), roughness: .9}), wd = new THREE.MeshStandardMaterial({color: C(0x5a3a22), roughness: .6});
@@ -626,7 +738,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
       mg.fillStyle = '#05060a'; mg.fillRect(x + 6, 150, 2, 80); mg.fillStyle = '#cfd3d8'; mg.fillRect(x + 1, 160 + (i * 37 % 50), 12, 9);
       const lv = 4 + (i * 13 % 9); for (let k = 0; k < 10; k++) { mg.fillStyle = k < lv ? (k > 8 ? '#ff4040' : k > 6 ? '#ffd040' : '#40ff70') : '#1a2a1a'; mg.fillRect(x + 1, 140 - k * 3.2, 12, 2.2); }
     }
-    const top = new THREE.Mesh(new THREE.PlaneGeometry(2.3, .7), new THREE.MeshStandardMaterial({map: tex(mc), emissive: C(0xffffff), emissiveMap: tex(mc), emissiveIntensity: .55, roughness: .5}));
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(2.3, .7), new THREE.MeshStandardMaterial({map: tex(mc), emissive: C(0xffffff), emissiveMap: tex(mc), emissiveIntensity: 1.2, roughness: .5}));
     top.rotation.x = -Math.PI / 2 + .28; top.position.set(0, .8, -.85); cr.add(top);
     // telas do computador com a gravação (faixas e ondas) e monitores de referência
     const [sc, sg] = cnv(512, 288);
@@ -638,7 +750,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
       sg.stroke();
     });
     sg.fillStyle = '#ffffff'; sg.fillRect(250, 18, 2, 262);
-    const scrM = new THREE.MeshBasicMaterial({map: tex(sc)});
+    const scrM = new THREE.MeshBasicMaterial({map: tex(sc), color: new THREE.Color(1.5, 1.5, 1.5)});
     [-.55, .55].forEach(x => {
       const sc1 = new THREE.Mesh(new THREE.BoxGeometry(.9, .52, .03), [dk, dk, dk, dk, scrM, dk]); sc1.position.set(x, 1.22, -1.22); sc1.rotation.y = -x * .35; cr.add(sc1);
       const st = new THREE.Mesh(new THREE.BoxGeometry(.05, .3, .05), dk); st.position.set(x, .95, -1.24); cr.add(st);
@@ -651,7 +763,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
     // rack com luzes e a cadeira do técnico
     const rack = new THREE.Mesh(new THREE.BoxGeometry(.5, 1.2, .5), dk); rack.position.set(1.45, .6, -1.9); cr.add(rack);
     const ledG = new THREE.SphereGeometry(.008, 6, 4);
-    [[0x40ff70], [0xffb040], [0x5fb4ff], [0xff4040]].forEach(([c], k) => { for (let i = 0; i < 8; i++) { const l = new THREE.Mesh(ledG, new THREE.MeshBasicMaterial({color: C(c)})); l.position.set(1.3 + i * .03, .35 + k * .22, -1.64); cr.add(l); } });
+    [[0x40ff70], [0xffb040], [0x5fb4ff], [0xff4040]].forEach(([c], k) => { for (let i = 0; i < 8; i++) { const l = new THREE.Mesh(ledG, new THREE.MeshBasicMaterial({color: C(c).multiplyScalar(5)})); l.position.set(1.3 + i * .03, .35 + k * .22, -1.64); cr.add(l); } });
     const ch = new THREE.Group(); ch.position.set(.2, 0, -.2); ch.rotation.y = .4; cr.add(ch);
     const seat = new THREE.Mesh(new THREE.BoxGeometry(.5, .08, .5), dk); seat.position.y = .5; ch.add(seat);
     const bk2 = new THREE.Mesh(new THREE.BoxGeometry(.5, .6, .07), dk); bk2.position.set(0, .85, .25); ch.add(bk2);
@@ -676,7 +788,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
     // vigas de madeira e trilhos pretos com spots, como nos estúdios das fotos
     const beamM = new THREE.MeshStandardMaterial({color: C(0x7a5232), roughness: .7});
     for (let i = 0; i < 7; i++) { const bm = new THREE.Mesh(new THREE.BoxGeometry(W, .2, .14), beamM); bm.position.set(cx, RM.h - .1, RM.z0 + .5 + i * (D - 1) / 6); g.add(bm); }
-    const blk = new THREE.MeshStandardMaterial({color: C(0x111214), roughness: .5, metalness: .4}), lens = new THREE.MeshBasicMaterial({color: C(0xfff1d8)});
+    const blk = new THREE.MeshStandardMaterial({color: C(0x111214), roughness: .5, metalness: .4}), lens = new THREE.MeshBasicMaterial({color: C(0xfff1d8).multiplyScalar(6)});
     [-1.3, 1.3].forEach(x => {
       const rail = new THREE.Mesh(new THREE.BoxGeometry(.04, .03, D - 1.2), blk); rail.position.set(x, RM.h - .23, cz); g.add(rail);
       for (let j = 0; j < 5; j++) {
@@ -686,7 +798,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
       }
     });
     const cl = new THREE.Mesh(new THREE.BoxGeometry(2.8, .08, 2.4), fabric[1]); cl.position.set(0, RM.h - .35, -.3); g.add(cl);
-    const dl = new THREE.CircleGeometry(.055, 24), dm = new THREE.MeshBasicMaterial({color: C(0xfff0d6)});
+    const dl = new THREE.CircleGeometry(.055, 24), dm = new THREE.MeshBasicMaterial({color: C(0xfff0d6).multiplyScalar(6)});
     [[-.9, -1.1], [0, -1.1], [.9, -1.1], [-.9, .5], [0, .5], [.9, .5]].forEach(([x, z]) => { const d = new THREE.Mesh(dl, dm); d.rotation.x = Math.PI / 2; d.position.set(x, RM.h - .395, z); g.add(d); });
     ROOM.push({g, ceil: 1});
   }
@@ -714,7 +826,7 @@ function studioGear(wL, wR, D) {
     const head = bx(.76, .26, .3, tolex, a, 0, .9, -.02);
     const panel = bx(.7, .1, .01, gold, a, 0, .87, .131);
     for (let i = 0; i < 10; i++) { const k = new THREE.Mesh(new THREE.CylinderGeometry(.013, .013, .02, 12), knobM); k.rotation.x = Math.PI / 2; k.position.set(-.27 + i * .055, .87, .145); a.add(k); }
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.01, 8, 6), new THREE.MeshBasicMaterial({color: C(0xff3020)})); lamp.position.set(.31, .87, .14); a.add(lamp);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.01, 8, 6), new THREE.MeshBasicMaterial({color: C(0xff3020).multiplyScalar(6)})); lamp.position.set(.31, .87, .14); a.add(lamp);
     [[-.3], [.3]].forEach(([x]) => { const c = new THREE.Mesh(new THREE.BoxGeometry(.08, .02, .04), metal); c.position.set(x, .76, .17); a.add(c); });
     // guitarra no suporte ao lado
     const gt = new THREE.Group(); gt.position.set(-.75, 0, .25); gt.rotation.y = .3; a.add(gt);
@@ -742,7 +854,7 @@ function studioGear(wL, wR, D) {
     const bk = new THREE.InstancedMesh(new THREE.BoxGeometry(.011, .015, .085), knobM, 36), mx = new THREE.Matrix4();
     let n = 0; for (let i = 0; i < 52 && n < 36; i++) { const w = i % 7; if (w === 2 || w === 6) continue; mx.makeTranslation(-.55 + (i + 1) * (1.1 / 52), .93, .05); bk.setMatrixAt(n++, mx); }
     bk.count = n; k.add(bk);
-    const scrn = new THREE.Mesh(new THREE.PlaneGeometry(.18, .05), new THREE.MeshBasicMaterial({color: C(0x4fb0ff)})); scrn.position.set(0, .92, -.12); scrn.rotation.x = -Math.PI / 2 + .3; k.add(scrn);
+    const scrn = new THREE.Mesh(new THREE.PlaneGeometry(.18, .05), new THREE.MeshBasicMaterial({color: C(0x4fb0ff).multiplyScalar(2.5)})); scrn.position.set(0, .92, -.12); scrn.rotation.x = -Math.PI / 2 + .3; k.add(scrn);
     const bass = new THREE.Group(); bass.position.set(1.05, 0, .25); bass.rotation.y = -.25; k.add(bass);
     bx(.5, .62, .38, tolex, bass, 0, .31, 0);
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(.44, .44), new THREE.MeshStandardMaterial({map: grille(.44, .44, '#222'), roughness: .9})); bg.position.set(0, .28, .191); bass.add(bg);
@@ -867,24 +979,32 @@ function drum(d, h, o) {
   const rows = o.wood ? [h * .3, -h * .3] : [h / 2 - .031, -(h / 2 - .031)], ro = o.wood ? r + .036 : o.die ? r + .016 : r + .0095;
   const rodL = o.wood ? .1 : o.die ? .07 : .06, rodG = new THREE.CylinderGeometry(.0026, .0026, rodL, 6), earG = new THREE.BoxGeometry(.013, .009, .022);
   const capG = new THREE.CylinderGeometry(.0055, .0055, .007, 8), teeG = new THREE.CylinderGeometry(.003, .003, .05, 6), clawG = new THREE.BoxGeometry(.012, .034, .014);
+  // instanciamento procedural: canoas, tirantes, garras e porcas de cada tambor viram um InstancedMesh por peça
+  // (uma chamada de desenho para as 20 canoas, em vez de 20 objetos)
+  const IB = new Map(), IP = (geo, mat, par) => { const k = geo.uuid + mat.uuid + par.uuid; let e = IB.get(k); if (!e) IB.set(k, e = {geo, mat, par, list: []}); const o = new THREE.Object3D(); e.list.push(o); return o; };
   for (let i = 0; i < n; i++) {
     const an = (i + .5) / n * Math.PI * 2, cx = Math.cos(an), cz = Math.sin(an);
-    rows.forEach(y => { const l = mesh(lg, hw, body, false); l.position.set(cx * r, y, cz * r); l.rotation.y = -an; });
+    rows.forEach(y => { const l = IP(lg, hw, body); l.position.set(cx * r, y, cz * r); l.rotation.y = -an; });
     [[top, 1], [bot, -1]].forEach(([grp, s]) => {
-      const rd = mesh(rodG, hw, grp, false); rd.position.set(cx * ro, s * ((o.die ? .012 : .023) - rodL / 2), cz * ro);
+      const rd = IP(rodG, hw, grp); rd.position.set(cx * ro, s * ((o.die ? .012 : .023) - rodL / 2), cz * ro);
       if (o.die) {
-        const ear = mesh(earG, o.hoop || M.hoop, grp, false); ear.position.set(cx * (r + .0145), s * .004, cz * (r + .0145)); ear.rotation.y = -an;
-        mesh(capG, hw, grp, false).position.set(cx * ro, s * .012, cz * ro);
+        const ear = IP(earG, o.hoop || M.hoop, grp); ear.position.set(cx * (r + .0145), s * .004, cz * (r + .0145)); ear.rotation.y = -an;
+        IP(capG, hw, grp).position.set(cx * ro, s * .012, cz * ro);
         return;
       }
       if (o.wood) {
-        const t = mesh(teeG, hw, grp, false); t.position.set(cx * ro, s * .024, cz * ro); t.rotation.set(0, Math.PI / 2 - an, Math.PI / 2);
-        const cl = mesh(clawG, hw, grp, false); cl.position.set(cx * (r + .019), 0, cz * (r + .019)); cl.rotation.y = -an;
+        const t = IP(teeG, hw, grp); t.position.set(cx * ro, s * .024, cz * ro); t.rotation.set(0, Math.PI / 2 - an, Math.PI / 2);
+        const cl = IP(clawG, hw, grp); cl.position.set(cx * (r + .019), 0, cz * (r + .019)); cl.rotation.y = -an;
       } else if (S.hi) {
-        mesh(capG, hw, grp, false).position.set(cx * ro, s * .0205, cz * ro);
+        IP(capG, hw, grp).position.set(cx * ro, s * .0205, cz * ro);
       }
     });
   }
+  IB.forEach(e => {
+    const im = new THREE.InstancedMesh(e.geo, e.mat, e.list.length);
+    e.list.forEach((o, i) => { o.updateMatrix(); im.setMatrixAt(i, o.matrix); });
+    im.instanceMatrix.needsUpdate = true; im.receiveShadow = true; e.par.add(im);
+  });
   g.userData = {top, bot, body, h, r, n};
   return g;
 }
@@ -905,7 +1025,7 @@ function mergeStatic(root) {
   groups.forEach(g => {
     const by = new Map();
     g.children.forEach(m => {
-      if (!m.isMesh || m.isSkinnedMesh || m.children.length || !m.geometry.index) return;
+      if (!m.isMesh || m.isSkinnedMesh || m.isInstancedMesh || m.children.length || !m.geometry.index) return;
       if (!by.has(m.material)) by.set(m.material, []);
       by.get(m.material).push(m);
     });
@@ -2707,6 +2827,8 @@ function animate(dt) {
   E('b3Pip').onclick = () => setPip(!PIP.on);
   E('b3Cen').onchange = e => setCen(e.target.value);
   E('b3Real').onchange = e => setReal(e.target.value === '1');
+  E('b3Fx').onclick = () => setFx(!POST.on);
+  setFx(POST.on);
   setCen(CEN.k);
   setPip(PIP.on);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
@@ -2778,7 +2900,8 @@ function frame() {
   if (!dirty) return;
   dirty--;
   roomCull(camera);
-  renderer.render(scene, camera);
+  if (POST.on) { renderer.setViewport(0, 0, vp.clientWidth, vp.clientHeight); postRender(camera, 0, 0, vp.clientWidth, vp.clientHeight); renderer.setScissorTest(false); renderer.setViewport(0, 0, vp.clientWidth, vp.clientHeight); }
+  else renderer.render(scene, camera);
   renderPip();
 }
 function show() {
@@ -2942,7 +3065,9 @@ function film(o) {
       renderer.setScissorTest(true);
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true;
       roomCull(camM);
-      renderer.setViewport(0, 0, W1, H1); renderer.setScissor(0, 0, W1, H1); renderer.render(scene, camM);
+      if (POST.on) postRender(camM, 0, 0, W1, H1);
+      else { renderer.setViewport(0, 0, W1, H1); renderer.setScissor(0, 0, W1, H1); renderer.render(scene, camM); }
+      renderer.setScissorTest(true);
       roomCull(camT);
       const dv = DECOR && DECOR.visible; if (DECOR) DECOR.visible = false;   // na vista de cima os microfones tapariam as peças
       renderer.setViewport(W1, H1 - TY - H2, W2, H2); renderer.setScissor(W1, H1 - TY - H2, W2, H2); renderer.render(scene, camT);
