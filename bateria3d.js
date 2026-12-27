@@ -136,9 +136,9 @@ const CHROME_ENV = (() => {
   [[0, '#ffffff'], [.2, '#dfe6ee'], [.4, '#a9b4c0'], [.485, '#eef2f6'], [.505, '#20242a'], [.6, '#3d3a38'], [.8, '#8d8780'], [1, '#c4beb6']].forEach(q => gr.addColorStop(q[0], q[1]));
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
   // softboxes e vãos escuros em volta: riscos verticais claros e escuros nos tubos
-  [[40, 70, 1], [170, 46, 0], [290, 90, 1], [450, 40, 0], [560, 60, 1], [690, 60, 0], [800, 80, 1], [945, 40, 0]].forEach(([x, w, l]) => {
-    const h = g.createLinearGradient(x, 0, x + w, 0), a = l ? '255,255,255' : '14,16,20';
-    h.addColorStop(0, `rgba(${a},0)`); h.addColorStop(.25, `rgba(${a},.92)`); h.addColorStop(.75, `rgba(${a},.92)`); h.addColorStop(1, `rgba(${a},0)`);
+  [[60, 120, 1], [250, 70, 0], [470, 150, 1], [700, 90, 0], [840, 60, 1]].forEach(([x, w, l]) => {
+    const h = g.createLinearGradient(x, 0, x + w, 0), a = l ? '255,255,255' : '30,34,40';
+    h.addColorStop(0, `rgba(${a},0)`); h.addColorStop(.25, `rgba(${a},.78)`); h.addColorStop(.75, `rgba(${a},.78)`); h.addColorStop(1, `rgba(${a},0)`);
     g.fillStyle = h; g.fillRect(x, H * .16, w, H * .6);
   });
   const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.mapping = THREE.EquirectangularReflectionMapping;
@@ -1874,61 +1874,77 @@ function build() {
   add('pedal', 'Pedal do bumbo', 'ferragens', pd, [0, 0, -.25]);
   kickP.beater = bt; kickP.beater2 = bt2;
 
-  // Tons 10" x 8" e 12" x 9", inclinados para o baterista, presos no suporte duplo:
-  // base curva parafusada no casco do bumbo, bloco receptor com parafuso em T, trava de memória, tubo, cabeça com dois
-  // receptores, braços em L com articulação de esfera e suporte de suspensão no casco de cada tom
-  const J = V(KX, .69, .005), hold = new THREE.Group(), KT = KY + KR;
+  // Tons 10" x 8" e 12" x 9", inclinados para o baterista, no suporte duplo como na foto: base fundida curva parafusada
+  // no bumbo, poste central, bloco com dois receptores, dois tubos verticais com articulação de esfera (copo torneado)
+  // e placa sextavada com três parafusos no casco de cada tom
+  const hold = new THREE.Group(), KT = KY + KR, HZ = .005, JB = .7;
   {
-    const arc = mesh(new THREE.CylinderGeometry(KR + .005, KR + .005, .13, 20, 1, true, Math.PI - .2, .4), M.chrome, hold);
-    arc.rotation.x = Math.PI / 2; arc.position.set(KX, KY, .01); arc.material = M.chrome;
-    [-1, 1].forEach(k => [-.045, .045].forEach(z => cyl(.006, .006, M.chrome, hold, V(KX + k * .032, KT + .006, .01 + z))));
-    box(.05, .032, .075, M.chrome, hold, V(KX, KT + .02, .01));
-    cyl(.024, .05, M.chrome, hold, V(KX, KT + .045, .01));
-    wing(hold, V(KX + .024, KT + .045, .01), V(1, 0, 0));
-    cyl(.02, .012, M.chrome, hold, V(KX, KT + .078, .01)); box(.012, .01, .02, M.chrome, hold, V(KX + .02, KT + .078, .01));
-    rod(V(KX, KT + .03, .01), J, .0115, M.chrome, hold);
-    box(.07, .05, .048, M.chrome, hold, J); cyl(.028, .02, M.chrome, hold, J.clone().add(V(0, .03, 0)));
+    // base: sela fundida que acompanha a curva do casco, mais alta no meio, com quatro parafusos nas pontas
+    const sp = new THREE.Shape(), A = .2, N = 16, pt = (a, r) => [Math.sin(a) * r, Math.cos(a) * r];
+    for (let i = 0; i <= N; i++) { const a = -A + 2 * A * i / N, u = Math.abs(a) / A, q = pt(a, KR + .006 + .017 * Math.pow(1 - Math.min(1, u * 1.15), 1.3)); i ? sp.lineTo(q[0], q[1]) : sp.moveTo(q[0], q[1]); }
+    for (let i = N; i >= 0; i--) { const q = pt(-A + 2 * A * i / N, KR - .001); sp.lineTo(q[0], q[1]); }
+    const bs = mesh(new THREE.ExtrudeGeometry(sp, {depth: .068, bevelEnabled: true, bevelSize: .002, bevelThickness: .003, bevelSegments: 2}), M.chrome, hold);
+    bs.position.set(KX, KY, HZ - .034);
+    [-1, 1].forEach(k => [-.022, .022].forEach(z => {
+      const b = cyl(.0062, .008, M.chrome, hold, V(KX + k * Math.sin(.165) * (KR + .009), KY + Math.cos(.165) * (KR + .009), HZ + z)); b.rotation.z = -k * .165;
+    }));
+    lathe([[.027, .012], [.026, .02], [.0195, .028], [.0185, .042], [.0165, .044], [.0125, .044]], M.chrome, hold, Q.s * 3).position.set(KX, KT, HZ);
+    rod(V(KX, KT + .01, HZ), V(KX, JB, HZ), .0125, M.chrome, hold);
+    // bloco central com tampa e parafuso, e um braço para cada receptor
+    lathe([[.0125, -.024], [.0185, -.024], [.02, -.021], [.02, .021], [.0185, .025], [.009, .027], [.0085, .033], [.0005, .034]], M.chrome, hold, Q.s * 3).position.set(KX, JB, HZ);
   }
   [[.254, .203, .13, .78, -.07, .1, 'tom1', 'Tom 10"', [.25, .45, .2]], [.305, .229, -.27, .79, -.05, -.1, 'tom2', 'Tom 12"', [-.25, .45, .2]]].forEach(([d, h, x, y, z, rz, snd, name, ex]) => {
     const t = drum(d, h, {lugs: 6, die: true, top: M.clearHead, bot: M.clearBot});
     const w = new THREE.Group(); w.position.set(x, y, z); w.rotation.set(-.38, 0, rz); w.add(t); badge(t, inLocal(w, V(0, 0, 1)));
-    const loc = J.clone().sub(w.position).applyQuaternion(w.quaternion.clone().invert());
-    const dl = V(loc.x, 0, loc.z).normalize(), bl = V(dl.x * (d / 2 + .022), -h * .1, dl.z * (d / 2 + .022)), ry = -Math.atan2(dl.z, dl.x);
-    // suporte de suspensão: placa no casco, bloco com o furo do braço, trava de memória e parafuso em T
-    box(.012, .075, .045, M.chrome, w, V(dl.x * (d / 2 + .005), -h * .1, dl.z * (d / 2 + .005))).rotation.y = ry;
-    box(.034, .046, .036, M.chrome, w, bl).rotation.y = ry;
-    wing(w, bl.clone().add(V(0, .023, 0)), UP);
-    const bw = bl.clone().applyQuaternion(w.quaternion).add(w.position);
-    // braço em L: sai da cabeça para o lado, cotovelo com esfera e desce até o suporte do tom
-    const side = Math.sign(bw.x - J.x) || 1, out = V(side, 0, 0).lerp(bw.clone().sub(J).setY(0).normalize(), .35).normalize();
-    const R0 = J.clone().addScaledVector(out, .04), K = J.clone().addScaledVector(out, Math.min(.12, Math.hypot(bw.x - J.x, bw.z - J.z) * .55)).add(V(0, .045, 0));
-    const ad = R0.clone().sub(J).normalize();
-    const rc = mesh(new THREE.CylinderGeometry(.017, .017, .05, Q.s * 2), M.chrome, hold); rc.position.copy(R0); rc.quaternion.setFromUnitVectors(UP, ad);
-    wing(hold, R0.clone().add(V(0, .017, 0)), UP);
-    rod(R0, K, .0095, M.chrome, hold);
-    ball(K, .019, M.chrome, hold); wing(hold, K.clone().add(V(0, 0, .019)), V(0, 0, 1));
-    rod(K, bw, .0095, M.chrome, hold);
-    const mc = mesh(new THREE.CylinderGeometry(.0135, .0135, .014, Q.s * 2), M.chrome, hold); mc.position.copy(bw.clone().lerp(K, .18)); mc.quaternion.setFromUnitVectors(UP, K.clone().sub(bw).normalize());
+    const k = Math.sign(x - KX), px = KX + k * (k > 0 ? .037 : .032);
+    // direção, no casco inclinado, de onde sai a placa: virada para o tubo deste tom
+    const loc = V(px, y + .02, HZ).sub(w.position).applyQuaternion(w.quaternion.clone().invert()), dl = V(loc.x, 0, loc.z).normalize(), ry = -Math.atan2(dl.z, dl.x);
+    const pg = new THREE.Group(); pg.position.set(dl.x * d / 2, loc.y, dl.z * d / 2); pg.rotation.y = ry; w.add(pg);   // x do grupo aponta para fora do casco
+    const pl = mesh(new THREE.CylinderGeometry(.031, .034, .009, 6), M.chrome, pg); pl.rotation.z = -Math.PI / 2; pl.position.x = .0035;
+    const bo = mesh(new THREE.CylinderGeometry(.0135, .02, .012, Q.s * 2), M.chrome, pg); bo.rotation.z = -Math.PI / 2; bo.position.x = .013;
+    [[.0215, 0], [-.0125, .0185], [-.0125, -.0185]].forEach(([yy, zz]) => { const b = mesh(new THREE.CylinderGeometry(.0044, .0044, .006, 8), M.chrome, pg); b.rotation.z = Math.PI / 2; b.position.set(.0095, yy, zz); });
+    // tubo vertical, copo torneado com a esfera dentro e haste da esfera até a placa
+    const bw = pg.position.clone().addScaledVector(dl, .012).applyQuaternion(w.quaternion).add(w.position), E0 = V(px, bw.y, HZ);
+    rod(bw, E0, .0088, M.chrome, hold);
+    lathe([[.0098, -.054], [.0135, -.054], [.0142, -.051], [.0142, -.034], [.0165, -.031], [.0215, -.018], [.0222, -.014], [.0222, .009], [.0212, .014], [.0125, .026], [.0115, .029], [.0072, .03], [.0072, .037], [.0045, .038], [.0045, .044], [.0005, .0445]], M.chrome, hold, Q.s * 3).position.copy(E0);
+    rod(V(px, JB - .046, HZ), V(px, E0.y - .03, HZ), .0098, M.chrome, hold);
+    lathe([[.0098, -.028], [.0148, -.028], [.016, -.025], [.016, .025], [.0148, .028], [.0098, .028]], M.chrome, hold, Q.s * 3).position.set(px, JB, HZ);
+    lathe([[.0005, -.05], [.0125, -.05], [.0132, -.048], [.0132, -.034], [.0098, -.033]], M.chrome, hold, Q.s * 3).position.set(px, JB, HZ);
+    box(.026, .026, .02, M.chrome, hold, V(KX + k * .019, JB, HZ));
+    wing(hold, V(px, JB, HZ - .015), V(0, 0, -1));
     add(snd, name, 'tons', w, ex, snd, 'drum', {drum: t});
   });
   add('suporte', 'Suporte dos tons', 'ferragens', hold, [0, .25, .3]);
 
-  // Splash 10" num braço preso ao suporte dos tons
+  // Splash 10" num extensor girafa preso ao poste do suporte dos tons
   const SPL = V(-.065, 1.1, .1), spl = cymbal(.127, .04, .016, true);
   spl.position.copy(SPL); spl.rotation.set(-.32, 0, 0);
   add('splash', 'Splash 10"', 'pratos', spl, [0, .45, .3], 'splash', 'cym', {c: spl.userData.c, R: .127});
-  // multi-clamp no tubo do suporte dos tons, haste com trava, inclinador dentado e haste fina com feltros
-  const sa = new THREE.Group(), se = V(SPL.x, SPL.y - .06, SPL.z), CY = .655, c1 = V(KX, CY, .01), c2 = V(KX, CY, .052);
-  cyl(.021, .05, M.chrome, sa, c1); cyl(.019, .05, M.chrome, sa, c2);
-  box(.03, .04, .045, M.chrome, sa, c1.clone().lerp(c2, .5));
-  wing(sa, c1.clone().add(V(.021, 0, 0)), V(1, 0, 0)); wing(sa, c2.clone().add(V(.019, 0, 0)), V(1, 0, 0));
-  const b0 = c2.clone().add(V(0, .025, 0));
-  rod(b0, se, .0095, M.chrome, sa);
-  cyl(.016, .012, M.chrome, sa, b0.clone().add(V(0, .012, 0)));
-  const tl = mesh(new THREE.CylinderGeometry(.021, .021, .03, Q.s * 3), M.chrome, sa); tl.position.copy(se); tl.rotation.z = Math.PI / 2;
-  box(.02, .03, .03, M.chrome, sa, se.clone().add(V(0, .018, 0)));
-  wing(sa, se.clone().add(V(.015, 0, 0)), V(1, 0, 0));
-  rod(se.clone().add(V(0, .03, 0)), V(SPL.x, SPL.y + .025, SPL.z), .0042, M.chrome, sa);
+  // clamp duplo no poste, tubo vertical na frente do tom, articulação dentada, braço girafa em diagonal com a sobra
+  // atrás, e inclinador dentado com haste e feltros embaixo do prato
+  const sa = new THREE.Group(), c1 = V(KX, .632, HZ), c2 = V(-.133, .632, .108), SJ = V(-.133, .957, .108), se = V(SPL.x, SPL.y - .05, SPL.z);
+  {
+    cyl(.0185, .03, M.chrome, sa, c1); cyl(.0165, .04, M.chrome, sa, c2);
+    rod(c1, c2, .0115, M.chrome, sa);
+    wing(sa, c1.clone().add(V(0, 0, -.019)), V(0, 0, -1)); wing(sa, c2.clone().add(V(-.016, 0, 0)), V(-1, 0, 0));
+    rod(V(c2.x, c2.y - .05, c2.z), SJ, .0088, M.chrome, sa);
+    cyl(.0125, .012, M.chrome, sa, c2.clone().add(V(0, .03, 0)));
+    cyl(.012, .03, M.chrome, sa, SJ.clone().add(V(0, -.026, 0)));
+    const dir = se.clone().sub(SJ).normalize(), side = new THREE.Vector3().crossVectors(dir, UP).normalize();
+    // articulação: dois discos dentados com o parafuso em T; o braço corre por dentro e sobra para trás
+    const discs = (o, r, th) => {
+      [-1, 1].forEach(k => cyl(r, th, M.chrome, sa, o.clone().addScaledVector(side, k * (th / 2 + .001))).quaternion.setFromUnitVectors(UP, side));
+      cyl(r * .45, th * 2 + .008, M.chrome, sa, o).quaternion.setFromUnitVectors(UP, side);
+      wing(sa, o.clone().addScaledVector(side, th + .002), side);
+    };
+    discs(SJ, .021, .011);
+    rod(SJ.clone().addScaledVector(dir, .012), SJ.clone().addScaledVector(dir, .04), .0098, M.chrome, sa, .0082);
+    rod(SJ.clone().addScaledVector(dir, -.13), se, .0062, M.chrome, sa);
+    rod(SJ.clone().addScaledVector(dir, -.138), SJ.clone().addScaledVector(dir, -.128), .0074, M.rubber, sa);
+    discs(se, .0145, .008);
+    rod(se, V(SPL.x, SPL.y + .036, SPL.z), .0042, M.chrome, sa);
+    cyl(.0095, .016, M.plastic, sa, V(SPL.x, SPL.y - .02, SPL.z), false);
+  }
   add('splash-estante', 'Braço do splash', 'ferragens', sa, [0, .25, .3]);
 
   // Cowbell preso no aro do bumbo, do lado do baterista
