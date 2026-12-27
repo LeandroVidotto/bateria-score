@@ -1671,7 +1671,11 @@ function realAttach() {
     const F = wp(i2).lerp(wp(t3), .5).addScaledVector(up0, -.006).sub(P0);
     grip[sd] = {q0, s0, u0: up0, F};
   });
-  REAL.root = root; REAL.B = B; REAL.bind = bind; REAL.fing = fing; REAL.grip = grip;
+  // polegar: rotação de repouso de cada falange (o polegar é posto em cima da baqueta a cada quadro)
+  const thumb = {};
+  fing.forEach(f => f.b.quaternion.copy(f.q).multiply(new THREE.Quaternion().setFromAxisAngle(f.ax, f.a)));
+  ['Left', 'Right'].forEach(sd => { const L = [1, 2, 3].map(j => B[sd + 'HandThumb' + j]); if (L.every(Boolean) && B[sd + 'HandThumb4']) thumb[sd] = {L: L.map(b => ({b, q: b.quaternion.clone()})), tip: B[sd + 'HandThumb4']}; });
+  REAL.root = root; REAL.B = B; REAL.bind = bind; REAL.fing = fing; REAL.grip = grip; REAL.thumb = thumb;
   fing.forEach(f => f.b.quaternion.copy(f.q).multiply(new THREE.Quaternion().setFromAxisAngle(f.ax, f.a)));
   realShow();
   if (typeof LIVE === 'undefined' || !LIVE.playing) poseRig(restSt());
@@ -1733,6 +1737,20 @@ function realPose(P) {
       const qW = R.clone().multiply(gr.q0), pq = b.parent.getWorldQuaternion(new THREE.Quaternion());
       b.quaternion.copy(pq.invert().multiply(qW));
       b.parent.updateWorldMatrix(true, false); b.position.copy(b.parent.worldToLocal(Ph.clone())); b.updateWorldMatrix(false, true);
+      // ponta do polegar em cima da baqueta, à frente do fulcro, como quem põe a digital nela (CCD em 3 falanges)
+      const th = REAL.thumb && REAL.thumb[sd];
+      if (th) {
+        th.L.forEach(t => t.b.quaternion.copy(t.q)); b.updateWorldMatrix(false, true);
+        const T = Hs.clone().addScaledVector(f, .026).addScaledVector(up1, .0115), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+        for (let it = 0; it < 5; it++) for (let j = 2; j >= 0; j--) {
+          const t = th.L[j].b, bp = t.getWorldPosition(V(0, 0, 0)), tp = th.tip.getWorldPosition(V(0, 0, 0));
+          const v1 = tp.sub(bp).normalize(), v2 = T.clone().sub(bp).normalize();
+          qa.setFromUnitVectors(v1, v2); qa.slerp(new THREE.Quaternion(), Math.max(0, 1 - .35 / Math.max(1e-4, 2 * Math.acos(Math.min(1, Math.abs(qa.w)))) ));
+          const wq = t.getWorldQuaternion(new THREE.Quaternion()), pq2 = t.parent.getWorldQuaternion(qb);
+          t.quaternion.copy(pq2.invert().multiply(qa.multiply(wq))); t.updateWorldMatrix(false, true);
+        }
+        th.err = th.tip.getWorldPosition(V(0, 0, 0)).distanceTo(T);
+      }
     } else {
       set(sd + 'ForeArm', Wr.clone().sub(E).normalize(), u, E);
       const hd = W(a.H).addScaledVector(u, BD.Go * g.getWorldScale(V(0, 0, 0)).x).sub(Wr).normalize();
@@ -2916,6 +2934,6 @@ function camView() {
   const q = new THREE.Quaternion().setFromAxisAngle(UP, -rad(S.turn));
   return {p: camera.position.clone().applyQuaternion(q).toArray(), t: controls.target.clone().applyQuaternion(q).toArray()};
 }
-return {show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
+return {show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
 }
 })();
