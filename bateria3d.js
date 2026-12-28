@@ -2477,7 +2477,7 @@ function build() {
   {
     const PP = V(HAT.x + .27, .7, HAT.z - .2), cont = new THREE.Group(), pg = new THREE.Group();
     pg.position.copy(PP); pg.rotation.order = 'YXZ'; pg.rotation.y = .35; pg.rotation.x = -.2; pg.rotation.z = .1; cont.add(pg);
-    const pc = drum(.33, .089, {lugs: 8, bot: M.snareBot, wires: true, shell: M.steel});
+    const pc = drum(.33, .076, {lugs: 8, bot: M.snareBot, wires: true, shell: M.steel});
     box(.026, .05, .02, M.chrome, pc.userData.body, V(-.07, 0, -.177), false);
     pg.add(pc); badge(pc, V(0, 0, 1));
     const C1 = V(HAT.x, .47, HAT.z), down = V(0, -1, 0).applyEuler(pg.rotation), M0 = PP.clone().addScaledVector(down, .07), K = V(HAT.x + .14, .52, HAT.z - .1);
@@ -2486,7 +2486,7 @@ function build() {
     rod(K, M0, .0095, M.chrome, cont);
     // cestinha: três braços curtos segurando o aro de baixo
     [20, 140, 260].forEach(dg => { const a = rad(dg), e = V(Math.sin(a) * .15, -.05, Math.cos(a) * .15).applyEuler(pg.rotation).add(PP); rod(M0, e, .005, M.chrome, cont); ball(e, .009, M.rubber, cont, false); });
-    add('piccolo', 'Caixa piccolo 13"', 'caixa', cont, [.35, .2, -.1], 'snare', 'drum', {drum: pc});
+    add('piccolo', 'Caixa piccolo 13" × 3"', 'caixa', cont, [.35, .2, -.1], 'piccolo', 'drum', {drum: pc});
   }
   // Bolsa de baquetas pendurada no surdo de 14", virada para o baterista, com baquetas e vassourinhas aparecendo
   {
@@ -2609,7 +2609,7 @@ function toast(t) {
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 900);
 }
 const SNDI = {bumbo: 'bass', caixa: 'snare', tom1: 'tom1', tom2: 'tom2', surdo1: 'floorTom', surdo2: 'floorTom2', chimbal: 'hiHat', conducao: 'ride',
-  ataque1: 'crash', ataque2: 'crash2', ataque3: 'crash3', splash: 'splash', china: 'china', cowbell: 'cowbell', tamborim: 'tamborim', remoto: 'hiHatRemote', 'cowbell-pe': 'cowbellFoot'};
+  ataque1: 'crash', ataque2: 'crash2', ataque3: 'crash3', splash: 'splash', china: 'china', cowbell: 'cowbell', tamborim: 'tamborim', piccolo: 'piccolo', remoto: 'hiHatRemote', 'cowbell-pe': 'cowbellFoot'};
 function strike(p) {
   p.hit = 1; p.age = 0;
   if (cfg.preview && SNDI[p.key]) { try { cfg.preview(SNDI[p.key]); } catch (e) {} }
@@ -2745,7 +2745,7 @@ function focusCam(hands) {
 const LIVE = {bl: 0, last: null, tl: null, ev: null, lastTau: null, on: null};
 const ease = q => q <= 0 ? 0 : q >= 1 ? 1 : q * (2 - q), smooth = q => q <= 0 ? 0 : q >= 1 ? 1 : q * q * (3 - 2 * q);
 const PIECE = {hiHat: 'chimbal', hiHatOpen: 'chimbal', hiHatHalf: 'chimbal', ride: 'conducao', rideBell: 'cupula', crash: 'ataque1', crash2: 'ataque2', crash3: 'ataque3', splash: 'splash', china: 'china',
-  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', hiHatRemote: 'remoto', tamborim: 'tamborim', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
+  cowbell: 'cowbell', agogoHi: 'cowbell', agogoLo: 'cowbell', hiHatRemote: 'remoto', tamborim: 'tamborim', piccolo: 'piccolo', tom1: 'tom1', tom2: 'tom2', tom3: 'tom2', snare: 'caixa', rimshot: 'caixa', crossStick: 'cross', rhythm: 'caixa',
   floorTom: 'surdo1', floorTom2: 'surdo2'};
 const isCym = k => k === 'chimbal' || k === 'conducao' || k === 'cupula' || k === 'ataque1' || k === 'ataque2' || k === 'ataque3' || k === 'splash' || k === 'china' || k === 'cowbell' || k === 'remoto';
 const partOf = key => key === 'cupula' ? 'conducao' : key === 'cross' ? 'caixa' : key;
@@ -2879,7 +2879,7 @@ function compileTl(tl, loops) {
       asg = [[hs[0], top], [hs[1], 1 - top]]; lastT = -9;
     } else {
       const n = hs[0];
-      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : n.key === 'cross' || n.key === 'tamborim' ? 0 : isCym(n.key) ? 1 : rightBusy(g.t) ? 0 : g.t - lastT <= beat * .6 + 1e-6 ? 1 - lastH : 1;
+      const s = n.stk === 'R' ? 1 : n.stk === 'L' ? 0 : n.key === 'cross' || n.key === 'tamborim' || n.key === 'piccolo' ? 0 : isCym(n.key) ? 1 : rightBusy(g.t) ? 0 : g.t - lastT <= beat * .6 + 1e-6 ? 1 - lastH : 1;
       asg = [[n, s]];
       if (n.stk === 'R' || n.stk === 'L' || !isCym(n.key)) { lastT = g.t; lastH = s; }   // o prato sem letra não entra na alternância
     }
