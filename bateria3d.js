@@ -1897,11 +1897,13 @@ function kitLoad() {
     .then(gl => { KITG.scene = gl.scene; if (kit) kitAttach(); }).catch(e => { KITG.scene = null; console.warn('bateria-v101.glb', e); });
   return KITG.p;
 }
+// peças que o modelo da bateria não tem e que continuam desenhadas pelo app
+const KIT_EXTRA = new Set(['piccolo', 'bolsa']);
 function kitAttach() {
   const rt = KITG.scene && KITG.scene.children.find(n => n.children.some(c => c.name === 'bumbo'));
   if (!rt || KITG.ok || !kit) return;
   const N = {}; rt.children.forEach(n => { N[n.name] = n; });
-  if (!PARTS.every(p => p.key === 'baterista' || N[p.key])) return;   // modelo incompleto: fica o kit daqui
+  if (!PARTS.every(p => p.key === 'baterista' || KIT_EXTRA.has(p.key) || N[p.key])) return;   // modelo incompleto: fica o kit daqui
   const mats = new Set(), bells = [];
   rt.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; [].concat(o.material).forEach(m => mats.add(m)); } });
   mats.forEach(m => {
@@ -1943,7 +1945,7 @@ function kitAttach() {
   const piv = {pedal_sapata: RIG.kb, pedal_sapata_2: RIG.slb, pedal_batedor_1: RIG.beater, pedal_batedor_2: RIG.beater2, 'estante-chimbal_sapata': RIG.hb,
     'cowbell-pe_sapata': PEDCB && PEDCB.cbb, 'cowbell-pe_batedor': PEDCB && PEDCB.bt};
   PARTS.forEach(p => {
-    if (p.key === 'baterista') return;
+    if (p.key === 'baterista' || KIT_EXTRA.has(p.key)) return;   // peças desenhadas aqui (piccolo, bolsa) ficam como estão
     const old = []; p.obj.traverse(o => { if (o.isMesh) old.push(o); });
     old.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
     const src = N[p.key]; src.updateMatrixWorld(true);
@@ -2469,6 +2471,45 @@ function build() {
     rod(K, M0, .0085, M.chrome, ts); box(.035, .02, .035, M.chrome, ts, M0);
     tg.add(ts); ts.position.sub(TP); ts.quaternion.copy(tg.quaternion).invert(); ts.position.applyQuaternion(ts.quaternion);
     add('tamborim', 'Tamborim 6"', 'percussao', tg, [.3, .2, -.2], 'tamborim', 'drum', {drum: t});
+  }
+  // Caixa piccolo 13" x 3,5" ao lado do tamborim (por fora, um pouco mais alta), presa no tubo da estante do chimbal
+  // por um clamp e um braço com articulação, como no modelo da bateria do Leandro
+  {
+    const PP = V(HAT.x + .27, .7, HAT.z - .2), cont = new THREE.Group(), pg = new THREE.Group();
+    pg.position.copy(PP); pg.rotation.order = 'YXZ'; pg.rotation.y = .35; pg.rotation.x = -.2; pg.rotation.z = .1; cont.add(pg);
+    const pc = drum(.33, .089, {lugs: 8, bot: M.snareBot, wires: true, shell: M.steel});
+    box(.026, .05, .02, M.chrome, pc.userData.body, V(-.07, 0, -.177), false);
+    pg.add(pc); badge(pc, V(0, 0, 1));
+    const C1 = V(HAT.x, .47, HAT.z), down = V(0, -1, 0).applyEuler(pg.rotation), M0 = PP.clone().addScaledVector(down, .07), K = V(HAT.x + .14, .52, HAT.z - .1);
+    cyl(.022, .055, M.chrome, cont, C1); box(.035, .045, .045, M.chrome, cont, C1.clone().add(V(.02, 0, 0))); wing(cont, C1.clone().add(V(.022, 0, .02)), V(0, 0, 1));
+    rod(C1.clone().add(V(.03, 0, 0)), K, .0095, M.chrome, cont); ball(K, .018, M.chrome, cont); wing(cont, K.clone().add(V(0, .018, 0)), V(0, 1, 0));
+    rod(K, M0, .0095, M.chrome, cont);
+    // cestinha: três braços curtos segurando o aro de baixo
+    [20, 140, 260].forEach(dg => { const a = rad(dg), e = V(Math.sin(a) * .15, -.05, Math.cos(a) * .15).applyEuler(pg.rotation).add(PP); rod(M0, e, .005, M.chrome, cont); ball(e, .009, M.rubber, cont, false); });
+    add('piccolo', 'Caixa piccolo 13"', 'caixa', cont, [.35, .2, -.1], 'snare', 'drum', {drum: pc});
+  }
+  // Bolsa de baquetas pendurada no surdo de 14", virada para o baterista, com baquetas e vassourinhas aparecendo
+  {
+    const FC = V(-.44, .66, -.47), toT = V(TX, 0, TZ).sub(V(FC.x, 0, FC.z)).normalize(), bg = new THREE.Group();
+    const top = FC.clone().addScaledVector(toT, .178 + .035).add(V(0, .01, 0));
+    bg.position.copy(top); bg.rotation.y = Math.atan2(toT.x, toT.z); bg.rotation.x = .07;
+    const nylon = new THREE.MeshStandardMaterial({color: C(0x16171a), roughness: .85}), pocketM = new THREE.MeshStandardMaterial({color: C(0x222428), roughness: .8});
+    const stitch = new THREE.MeshStandardMaterial({color: C(0x3a3c42), roughness: .9});
+    box(.15, .42, .03, nylon, bg, V(0, -.21, 0));
+    box(.142, .2, .012, pocketM, bg, V(0, -.31, .019));
+    box(.142, .012, .014, stitch, bg, V(0, -.21, .02));
+    box(.152, .02, .034, stitch, bg, V(0, -.005, 0));
+    // alças com ganchos no aro do surdo
+    [-.05, .05].forEach(x => { box(.018, .06, .006, stitch, bg, V(x, .025, -.012)); const h = mesh(new THREE.TorusGeometry(.012, .0025, 6, 12, Math.PI), M.chrome, bg, false); h.position.set(x, .055, -.02); h.rotation.y = Math.PI / 2; });
+    // baquetas e vassourinhas saindo da bolsa
+    const woodM = new THREE.MeshStandardMaterial({color: C(0xd8b27a), roughness: .5});
+    [[-.045, .1, .02], [-.02, .13, -.04], [.01, .09, .05], [.04, .12, -.02]].forEach(([x, h, tilt], i) => {
+      const st = mesh(new THREE.CylinderGeometry(.0068, .0068, h + .3, 10), i === 3 ? M.rubber : woodM, bg, false);
+      st.position.set(x, -.15 + (h + .3) / 2, 0); st.rotation.z = tilt;
+    });
+    const br = new THREE.Group(); br.position.set(.045, .17, .003); br.rotation.z = -.05; bg.add(br);
+    for (let i = 0; i < 9; i++) rod(V(0, 0, 0), V((i - 4) * .006, .07, (i % 3 - 1) * .004), .0009, M.chrome, br);
+    add('bolsa', 'Bolsa de baquetas', 'ferragens', bg, [-.3, 0, -.25]);
   }
   // Pratos de ataque e de condução em estantes girafa
   [['ataque1', 'Ataque 16"', .203, .055, .022, V(.4, 1.2, .02), [-.3, 0, .2], 'crash', V(.62, 0, .26), [60, 180, 300], [.3, .35, .3]],
