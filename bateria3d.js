@@ -1655,11 +1655,11 @@ function solvePose(st) {
     Mx[b + 2] = new THREE.Matrix4().makeBasis(a.x, a.u, a.f).setPosition(a.H);
     return a;
   });
-  const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, st.ak, st.gr, st.floorK, st.kup, st.khd || 0, st.kbo || 0)];
+  const feet = [footPose(0, st.ah, st.gl, st.floorH, 0), footPose(1, PQA(st.ak), st.gr + st.ak - PQA(st.ak), st.floorK, st.kup, st.khd || 0, st.kbo || 0)];
   // pé esquerdo: pesos em cada pedal (chimbal, cowbell, pedal duplo); no caminho entre dois ele sobe um pouco
   const lw = st.lw || [1, 0, 0];
   if (lw[0] < .999) {
-    const P = [feet[0], cbFootPose(st.ac == null ? -.12 : st.ac, .31), pedFootPose(SLO, SLY, st.as == null ? -.16 : st.as, .38 + .2 * (st.asl || 0))];
+    const P = [feet[0], cbFootPose(st.ac == null ? -.12 : st.ac, .31), pedFootPose(SLO, SLY, PQA(st.as == null ? -.16 : st.as), .38 + .2 * (st.asl || 0) + (st.as == null ? -.16 : st.as) - PQA(st.as == null ? -.16 : st.as))];
     const A = V(0, 0, 0), f = V(0, 0, 0), u = V(0, 0, 0), t = V(0, 0, 0), tu = V(0, 0, 0);
     P.forEach((q, i) => { if (lw[i] > 0) { A.addScaledVector(q.A, lw[i]); f.addScaledVector(q.f, lw[i]); u.addScaledVector(q.u, lw[i]); t.addScaledVector(q.t, lw[i]); tu.addScaledVector(q.tu, lw[i]); } });
     A.y += .1 * (1 - Math.max(...lw)) * (lw[0] > .02 && lw[0] < .98 || lw[1] > .02 && lw[1] < .98 ? 1 : 0);
@@ -1895,25 +1895,88 @@ const KITG = {raw: null, scene: null, wood: [], p: null, ok: false};
 function kitLoad() {
   if (!KITG.p) KITG.p = realLib().then(() => new Promise((res, rej) => new THREE.GLTFLoader().load('bateria-v101.glb', res, undefined, rej)))
     .then(gl => { KITG.raw = gl.scene; kitFresh(); if (kit) kitAttach(); }).catch(e => { KITG.raw = KITG.scene = null; console.warn('bateria-v101.glb', e); });
-  return CONF === 'burst' ? Promise.all([KITG.p, confLoad()]) : KITG.p;
+  return Promise.all([KITG.p, pedLoad(), CONF === 'burst' ? confLoad() : null]);
+}
+/* ---------- pedal do Leandro (pedal-v107.glb), nas duas configurações ----------
+   O modelo 3D que ele mandou, separado em base, sapata (eixo na dobradiça do calcanhar), eixo com o cubo, came e batedor
+   (eixo no mancal). O mesmo pedal faz o do bumbo, com dois batedores, e o auxiliar do pé esquerdo, ligados pelo cardã.
+   No modelo a sapata descansa mais inclinada e o batedor mais recuado que no pedal do app: PQA e PQB convertem o ângulo. */
+const PEDX = {raw: null, p: null, on: false, links: [], sl: null, sc: null, mc: null}, PAX = {y: .1946, z: .27155, hy: .0246};
+const PQA = a => PEDX.on ? -.25 + (a + .16) * (.15 / .13) : a;
+const PQB = q => PEDX.on ? -.6 + .87 * q : -.35 + .62 * q;
+function pedLoad() {
+  if (!PEDX.p) PEDX.p = realLib().then(() => new Promise((res, rej) => new THREE.GLTFLoader().load('pedal-v107.glb', res, undefined, rej)))
+    .then(gl => { PEDX.raw = gl.scene; if (kit) pedAttach(); }).catch(e => { PEDX.p = null; console.warn('pedal-v107.glb', e); });
+  return PEDX.p;
+}
+function pedAttach() {
+  const p = PART.pedal; if (!PEDX.raw || !kit || !RIG || !p || kit.userData.ped) return;
+  kit.userData.ped = true; PEDX.on = true; PEDX.links = [];
+  PED.k.o.y = SLO.y = PAX.hy;
+  const pd = p.obj, N = {}, old = []; pd.traverse(o => { if (o.isMesh) old.push(o); });
+  old.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
+  PEDX.raw.traverse(o => { if (o.isMesh) N[o.name.replace('ped_', '')] = o; });
+  const mt = N.base.material; mt.envMapIntensity = .85; mt.side = THREE.DoubleSide; if (mt.map) mt.map.anisotropy = 4;
+  const add = (k, g, x) => { const m = new THREE.Mesh(N[k].geometry, mt); m.castShadow = m.receiveShadow = true; m.position.x = x || 0; g.add(m); return m; };
+  const grp = (par, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); par.add(g); return g; };
+  // tira que liga a ponta do came à ponta da sapata: acompanha as duas a cada quadro
+  const link = (par, came, sap) => { const m = mesh(new THREE.BoxGeometry(.011, 1, .004), M.dark, par); PEDX.links.push({m, came, sap}); };
+  // pedal do bumbo
+  const hz = PED.k.o.z, ay = PAX.y, az = hz + PAX.z, B1 = RIG.beater, B2 = RIG.beater2;
+  add('base', grp(pd, KX, 0, hz));
+  RIG.kb.position.copy(PED.k.o); add('sapata', RIG.kb);
+  B1.position.set(KX, ay, az); add('eixo', B1); add('batedor', B1);
+  PEDX.mc = grp(pd, KX, ay, az); add('came', PEDX.mc); link(pd, PEDX.mc, RIG.kb);
+  // segundo batedor, à esquerda do primeiro, preso ao eixo por uma braçadeira própria
+  B2.position.set(KX + .06, ay, az); add('batedor', B2);
+  { const c = cyl(.0125, .02, M.dark, B2, V(-.0146, 0, 0)); c.rotation.z = Math.PI / 2; const b = box(.015, .058, .017, M.dark, B2, V(-.0146, .027, .0138)); b.rotation.x = .48; }
+  rod(V(KX + .02, ay, az), V(KX + .1, ay, az), .0055, M.chrome, pd);
+  // pedal auxiliar do pé esquerdo, sem batedor
+  const sg = grp(pd, SLO.x, 0, SLO.z); sg.rotation.y = SLY; add('base', sg);
+  RIG.slb.position.copy(SLO); add('sapata', RIG.slb);
+  PEDX.sl = grp(sg, 0, ay, PAX.z); add('eixo', PEDX.sl);
+  PEDX.sc = grp(sg, 0, ay, PAX.z); add('came', PEDX.sc); link(pd, PEDX.sc, RIG.slb);
+  // eixo cardã: junta universal em cada ponta, tubo azul por fora e cromado por dentro
+  {
+    const sd = V(Math.cos(SLY), 0, -Math.sin(SLY)), ax = SLO.clone().addScaledVector(boardDir(0).applyAxisAngle(Y_, SLY), PAX.z).setY(ay);
+    const U0 = ax.clone().addScaledVector(sd, -.09), U1 = ax.clone().addScaledVector(sd, -.118), U2 = V(KX + .1, ay, az), du = U2.clone().sub(U1).normalize();
+    rod(U0, U1, .0055, M.chrome, pd);
+    [[U1, du], [U2, du.clone().negate()]].forEach(([P, d]) => { ball(P, .0085, M.chrome, pd); rod(P.clone().addScaledVector(d, .005), P.clone().addScaledVector(d, .034), .0105, M.aluP, pd); });
+    const L = U1.distanceTo(U2);
+    if (L > .08) { rod(U1.clone().addScaledVector(du, .034), U1.clone().addScaledVector(du, L * .6), .0088, M.blue, pd); rod(U1.clone().addScaledVector(du, L * .6), U2.clone().addScaledVector(du, -.034), .0066, M.chrome, pd); }
+  }
+  pd.traverse(o => { o.userData.pk = p.i; });
+  applyVis(); poke();
+}
+// came e tira seguem o batedor e a sapata
+const _pa = new THREE.Vector3(), _pb = new THREE.Vector3();
+function pedPose() {
+  if (!PEDX.on || !RIG || !PEDX.mc) return;
+  PEDX.sl.rotation.x = RIG.beater2.rotation.x;
+  PEDX.mc.rotation.x = .25 * (RIG.beater.rotation.x + .6); PEDX.sc.rotation.x = .25 * (RIG.beater2.rotation.x + .6);
+  const pd = PART.pedal.obj; pd.updateMatrixWorld(true);
+  PEDX.links.forEach(({m, came, sap}) => {
+    pd.worldToLocal(came.localToWorld(_pa.set(-.0039, -.069, .0149))); pd.worldToLocal(sap.localToWorld(_pb.set(-.0039, .0012, .2901)));
+    m.position.copy(_pa).add(_pb).multiplyScalar(.5); _pa.sub(_pb); m.scale.y = _pa.length() + .006; m.quaternion.setFromUnitVectors(UP, _pa.normalize());
+  });
 }
 // cada montagem usa uma cópia do modelo (geometria e materiais compartilhados): assim dá para trocar de configuração
 function kitFresh() { KITG.scene = KITG.raw && KITG.raw.clone(true); KITG.wood = []; KITG.ok = false; }
 /* ---------- configurações da bateria ----------
    "vidotto": o kit completo do app. "burst": o modelo 3D que o Leandro mandou (kit-burst-v106.glb), separado por peça e já
    nas medidas e no espaço do kit. As peças do app vão para o centro, a inclinação e o raio medidos no modelo, e daí saem os
-   pontos de toque do baterista. Pedais, estante do chimbal e estante da caixa são os do app (o modelo não tem pedais). */
+   pontos de toque do baterista. Estante do chimbal, estante da caixa e splash são os do app; o pedal é o outro modelo do Leandro. */
 const CONFS = [['vidotto', 'Kit Vidotto (completo)'], ['burst', 'Kit Burst (modelo 3D)']];
 let CONF = 'vidotto';
 try { const v = localStorage.getItem('bs-b3-conf'); if (CONFS.some(c => c[0] === v)) CONF = v; } catch (e) {}
-const BURST = {raw: null, p: null, keep: new Set(['pedal', 'estante-chimbal', 'estante-caixa', 'baterista']),
+const BURST = {raw: null, p: null, keep: new Set(['pedal', 'estante-chimbal', 'estante-caixa', 'splash', 'baterista']),
   // centro da pele ou do prato, direção para cima e raio, em metros
   at: {ataque3: [.7068, 1.0591, -.3172, -.1592, .9829, -.0927, .2131], ataque1: [.3815, 1.1163, -.0469, -.0541, .9684, -.2436, .2449], ataque2: [-.5379, 1.0415, -.0865, .121, .9411, -.3156, .2492],
     conducao: [-.7572, .8066, -.2639, .1374, .9858, -.0965, .2092], china: [-.892, .9912, -.5974, .158, .987, -.029, .2219], piccolo: [.6357, .7141, -.484, -.1149, .9934, .0055, .1526],
     surdo1: [-.5019, .6738, -.2564, -.0009, .9999, -.013, .1769], surdo2: [-.7091, .6644, -.6021, -.0098, .9997, -.0215, .1976], tom1: [.0837, .8801, -.1609, -.0284, .9422, -.3339, .1501], tom2: [-.2244, .8764, -.1599, .0127, .9451, -.3264, .15]},
-  hide: new Set(['splash', 'splash-estante', 'cowbell', 'remoto', 'remoto-estante', 'cowbell-pe', 'tamborim', 'bolsa']),
+  hide: new Set(['cowbell', 'remoto', 'remoto-estante', 'cowbell-pe', 'tamborim', 'bolsa']),
   // peças que este kit não tem: o gesto vai para a peça mais parecida; o som continua o da peça escrita
-  alias: {splash: 'ataque1', cowbell: 'cupula', remoto: 'chimbal', tamborim: 'piccolo'}};
+  alias: {cowbell: 'cupula', remoto: 'chimbal', tamborim: 'piccolo'}};
 const confKey = k => CONF === 'burst' && BURST.alias[k] || k;
 const confHas = k => !(CONF === 'burst' && BURST.hide.has(k));
 function confLoad() {
@@ -2012,7 +2075,7 @@ function kitAttach() {
   const piv = {pedal_sapata: RIG.kb, pedal_sapata_2: RIG.slb, pedal_batedor_1: RIG.beater, pedal_batedor_2: RIG.beater2, 'estante-chimbal_sapata': RIG.hb,
     'cowbell-pe_sapata': PEDCB && PEDCB.cbb, 'cowbell-pe_batedor': PEDCB && PEDCB.bt};
   PARTS.forEach(p => {
-    if (p.key === 'baterista' || KIT_EXTRA.has(p.key) || (CONF === 'burst' && !BURST.keep.has(p.key))) return;   // peças desenhadas aqui (piccolo, bolsa) ficam como estão
+    if (p.key === 'baterista' || KIT_EXTRA.has(p.key) || (p.key === 'pedal' && kit.userData.ped) || (CONF === 'burst' && !BURST.keep.has(p.key))) return;   // peças desenhadas aqui (piccolo, bolsa) ficam como estão
     const old = []; p.obj.traverse(o => { if (o.isMesh) old.push(o); });
     old.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
     const src = N[p.key]; src.updateMatrixWorld(true);
@@ -2246,11 +2309,12 @@ function poseRig(st) {
   const P = solvePose(st);
   P.Mx.forEach((mx, i) => { const b = RIG.bones[i]; b.matrix.copy(mx); b.matrixWorldNeedsUpdate = true; });
   realPose(P);
-  if (RIG.kb) RIG.kb.rotation.x = st.ak;
+  if (RIG.kb) RIG.kb.rotation.x = PQA(st.ak);
   if (RIG.hb) RIG.hb.rotation.x = st.ah;
-  if (RIG.slb) { const a = st.as == null ? -.16 : st.as; RIG.slb.rotation.x = a; RIG.beater2.rotation.x = -.35 + .62 * clamp((a + .16) / .13, 0, 1); }
+  if (RIG.slb) { const a = st.as == null ? -.16 : st.as; RIG.slb.rotation.x = PQA(a); RIG.beater2.rotation.x = PQB(clamp((a + .16) / .13, 0, 1)); }
   if (RIG.cbb) { RIG.cbb.rotation.x = st.ac == null ? -.12 : st.ac; RIG.cbBt.rotation.x = -.4 + .75 * clamp(((st.ac == null ? -.12 : st.ac) + .12) / .1, 0, 1); }
-  if (RIG.beater) RIG.beater.rotation.x = -.35 + .62 * clamp((st.ak + .16) / .13, 0, 1);
+  if (RIG.beater) RIG.beater.rotation.x = PQB(clamp((st.ak + .16) / .13, 0, 1));
+  pedPose();
   const hh = PART.chimbal;
   if (hh) hh.hiG.position.y = hh.hy + .026 * clamp((-.05 - st.ah) / .14, 0, 1);
 }
@@ -2378,7 +2442,7 @@ function build() {
   add('splash', 'Splash 10"', 'pratos', spl, [0, .45, .3], 'splash', 'cym', {c: spl.userData.c, R: .127});
   // clamp duplo no poste, tubo vertical na frente do tom, articulação dentada, braço girafa em diagonal com a sobra
   // atrás, e inclinador dentado com haste e feltros embaixo do prato
-  const sa = new THREE.Group(), c1 = V(KX, .632, HZ), c2 = V(-.133, .632, .108), SJ = V(-.133, .957, .108), se = V(SPL.x, SPL.y - .05, SPL.z);
+  const sa = new THREE.Group(), c1 = CONF === 'burst' ? V(-.061, .7, .077) : V(KX, .632, HZ), c2 = V(-.133, c1.y, .108), SJ = V(-.133, .957, .108), se = V(SPL.x, SPL.y - .05, SPL.z);
   {
     cyl(.0185, .03, M.chrome, sa, c1); cyl(.0165, .04, M.chrome, sa, c2);
     rod(c1, c2, .0115, M.chrome, sa);
@@ -2615,9 +2679,10 @@ function build() {
 
   applyVis();
   if (REAL.on) { if (REAL.scene) realAttach(); else realLoad(); }
+  if (PEDX.raw) pedAttach();
   if (KITG.raw) { kitFresh(); kitAttach(); }
   if (CONF === 'burst' && BURST.raw) confAttach();
-  if (!KITG.raw || (CONF === 'burst' && !BURST.raw)) kitLoad();
+  if (!KITG.raw || !PEDX.raw || (CONF === 'burst' && !BURST.raw)) kitLoad();
 }
 function hits(dt) {
   let on = false;
@@ -2628,7 +2693,7 @@ function hits(dt) {
     if (p.kind === 'drum') {
       p.hit *= Math.exp(-dt * 10);
       p.drum.userData.body.scale.setScalar(1 + .04 * p.hit);
-      if (p.beater && !LIVE.bl) { p.beater.rotation.x = -.35 + .62 * p.hit; }
+      if (p.beater && !LIVE.bl) { p.beater.rotation.x = PQB(Math.min(1, p.hit)); pedPose(); }
     } else if (p.kind === 'cym') {
       p.hit *= Math.exp(-dt * (p.dec || 1.6));
       const w = p.wf || 20, a = (p.amp || 1) * Math.min(p.hit, p.cap || 9);
@@ -2644,7 +2709,7 @@ function hits(dt) {
     }
     if (p.hit < .003) {
       p.hit = 0;
-      if (p.kind === 'drum') { p.drum.userData.body.scale.setScalar(1); if (p.beater && !LIVE.bl) p.beater.rotation.x = -.35; }
+      if (p.kind === 'drum') { p.drum.userData.body.scale.setScalar(1); if (p.beater && !LIVE.bl) { p.beater.rotation.x = PQB(0); pedPose(); } }
       else if (p.kind === 'cym') p.c.rotation.set(0, 0, 0);
       else if (p.kind === 'bell') p.c.rotation.x = 0;   // o cowbell do pé continua virado como o pedal
       else if (p.kind === 'hat') { if (!LIVE.bl) p.hiG.position.y = p.hy; p.c.rotation.set(0, 0, 0); }
