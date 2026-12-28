@@ -82,7 +82,7 @@ const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
 <div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button></div>
-<div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><select id="b3Fin" aria-label="Acabamento dos tambores"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button><label class="b3rg"><span>☀ Luz</span><input type="range" id="b3Luz" min="50" max="150" step="5" value="100" aria-label="Luz da cena"></label><label class="b3rg"><span>Reflexos</span><input type="range" id="b3Ref" min="0" max="100" step="5" value="50" aria-label="Brilho dos reflexos no cromado e nos pratos"></label></div></div>
+<div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><select id="b3Conf" aria-label="Configuração da bateria"></select><select id="b3Fin" aria-label="Acabamento dos tambores"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button><label class="b3rg"><span>☀ Luz</span><input type="range" id="b3Luz" min="50" max="150" step="5" value="100" aria-label="Luz da cena"></label><label class="b3rg"><span>Reflexos</span><input type="range" id="b3Ref" min="0" max="100" step="5" value="50" aria-label="Brilho dos reflexos no cromado e nos pratos"></label></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
 const E = id => panel.querySelector('#' + id);
@@ -1891,11 +1891,78 @@ function restSt(h) {
    O arquivo usa as mesmas posições do kit montado aqui: cada nó da raiz tem a chave da peça, "_mov" é a parte que balança
    com o toque e as sapatas e batedores têm o eixo no próprio nó. As malhas do kit saem e as do modelo entram nos mesmos
    grupos, então toque, animação, foco, contato das baquetas e vídeo seguem iguais. Se o arquivo não carregar, fica o kit daqui. */
-const KITG = {scene: null, wood: [], p: null, ok: false};
+const KITG = {raw: null, scene: null, wood: [], p: null, ok: false};
 function kitLoad() {
   if (!KITG.p) KITG.p = realLib().then(() => new Promise((res, rej) => new THREE.GLTFLoader().load('bateria-v101.glb', res, undefined, rej)))
-    .then(gl => { KITG.scene = gl.scene; if (kit) kitAttach(); }).catch(e => { KITG.scene = null; console.warn('bateria-v101.glb', e); });
-  return KITG.p;
+    .then(gl => { KITG.raw = gl.scene; kitFresh(); if (kit) kitAttach(); }).catch(e => { KITG.raw = KITG.scene = null; console.warn('bateria-v101.glb', e); });
+  return CONF === 'burst' ? Promise.all([KITG.p, confLoad()]) : KITG.p;
+}
+// cada montagem usa uma cópia do modelo (geometria e materiais compartilhados): assim dá para trocar de configuração
+function kitFresh() { KITG.scene = KITG.raw && KITG.raw.clone(true); KITG.wood = []; KITG.ok = false; }
+/* ---------- configurações da bateria ----------
+   "vidotto": o kit completo do app. "burst": o modelo 3D que o Leandro mandou (kit-burst-v106.glb), separado por peça e já
+   nas medidas e no espaço do kit. As peças do app vão para o centro, a inclinação e o raio medidos no modelo, e daí saem os
+   pontos de toque do baterista. Pedais, estante do chimbal e estante da caixa são os do app (o modelo não tem pedais). */
+const CONFS = [['vidotto', 'Kit Vidotto (completo)'], ['burst', 'Kit Burst (modelo 3D)']];
+let CONF = 'vidotto';
+try { const v = localStorage.getItem('bs-b3-conf'); if (CONFS.some(c => c[0] === v)) CONF = v; } catch (e) {}
+const BURST = {raw: null, p: null, keep: new Set(['pedal', 'estante-chimbal', 'estante-caixa', 'baterista']),
+  // centro da pele ou do prato, direção para cima e raio, em metros
+  at: {ataque3: [.7068, 1.0591, -.3172, -.1592, .9829, -.0927, .2131], ataque1: [.3815, 1.1163, -.0469, -.0541, .9684, -.2436, .2449], ataque2: [-.5379, 1.0415, -.0865, .121, .9411, -.3156, .2492],
+    conducao: [-.7572, .8066, -.2639, .1374, .9858, -.0965, .2092], china: [-.892, .9912, -.5974, .158, .987, -.029, .2219], piccolo: [.6357, .7141, -.484, -.1149, .9934, .0055, .1526],
+    surdo1: [-.5019, .6738, -.2564, -.0009, .9999, -.013, .1769], surdo2: [-.7091, .6644, -.6021, -.0098, .9997, -.0215, .1976], tom1: [.0837, .8801, -.1609, -.0284, .9422, -.3339, .1501], tom2: [-.2244, .8764, -.1599, .0127, .9451, -.3264, .15]},
+  hide: new Set(['splash', 'splash-estante', 'cowbell', 'remoto', 'remoto-estante', 'cowbell-pe', 'tamborim', 'bolsa']),
+  // peças que este kit não tem: o gesto vai para a peça mais parecida; o som continua o da peça escrita
+  alias: {splash: 'ataque1', cowbell: 'cupula', remoto: 'chimbal', tamborim: 'piccolo'}};
+const confKey = k => CONF === 'burst' && BURST.alias[k] || k;
+const confHas = k => !(CONF === 'burst' && BURST.hide.has(k));
+function confLoad() {
+  if (!BURST.p) BURST.p = realLib().then(() => new Promise((res, rej) => new THREE.GLTFLoader().load('kit-burst-v106.glb', res, undefined, rej)))
+    .then(gl => { BURST.raw = gl.scene; if (kit) confAttach(); })
+    .catch(e => { BURST.p = null; console.warn('kit-burst-v106.glb', e); if (CONF === 'burst') { toast('Não foi possível carregar o Kit Burst'); setConf('vidotto', true); } });
+  return BURST.p;
+}
+// peças do app no lugar das do modelo, antes de calcular os pontos de toque
+function confPlace() {
+  if (CONF !== 'burst') return;
+  Object.entries(BURST.at).forEach(([k, [x, y, z, nx, ny, nz, r]]) => {
+    const p = PART[k], o = p.obj, t = p.kind === 'drum' ? p.drum.userData.top : p.c, rel = new THREE.Matrix4();
+    for (let q = t; q !== o; q = q.parent) { q.updateMatrix(); rel.premultiply(q.matrix); }
+    new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromUnitVectors(UP, V(nx, ny, nz).normalize()), V(1, 1, 1)).multiply(rel.invert()).decompose(o.position, o.quaternion, o.scale);
+    p.home = o.position.clone(); if (p.kind === 'drum') p.drum.userData.r = r; else p.R = r;
+  });
+}
+function confAttach() {
+  if (CONF !== 'burst' || !BURST.raw || !kit || kit.userData.burst) return;
+  kit.userData.burst = true;
+  const root = BURST.raw.clone(true), N = {}; root.updateMatrixWorld(true);
+  root.traverse(o => { if (o.isMesh) { N[o.name] = o; o.castShadow = o.receiveShadow = true; const m = o.material; m.side = THREE.DoubleSide; m.envMapIntensity = .9; if (m.map) m.map.anisotropy = 4; } });
+  const put = (n, g) => { const m = new THREE.Matrix4(); for (let o = g; o && o !== kit; o = o.parent) { o.updateMatrix(); m.premultiply(o.matrix); } m.invert().multiply(n.matrixWorld); g.add(n); m.decompose(n.position, n.quaternion, n.scale); };
+  PARTS.forEach(p => {
+    if (BURST.keep.has(p.key) || !N[p.key]) return;
+    const old = []; p.obj.traverse(o => { if (o.isMesh) old.push(o); });
+    old.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
+    // tons e caixa vibram com o toque e os pratos balançam; surdos e piccolo vêm com os pés e ficam parados
+    put(N[p.key], p.key === 'chimbal' ? p.obj : p.kind === 'cym' ? p.c : /^(tom\d|caixa)$/.test(p.key) ? p.drum.userData.body : p.obj);
+    if (p.key === 'chimbal' && N.chimbal_cima) put(N.chimbal_cima, p.c);
+    if (p.key === 'piccolo' && N['piccolo-estante']) put(N['piccolo-estante'], p.obj);
+    // pele da frente do bumbo com o nome do Leandro
+    if (p.key === 'bumbo') { const f = new THREE.Mesh(new THREE.CircleGeometry(.249, 64), M.front); f.receiveShadow = true; f.position.set(-.055, .318, .2045); p.obj.add(f); const m = f.position.clone().sub(p.obj.position); f.position.copy(m); }
+    p.obj.traverse(o => { o.userData.pk = p.i; });
+  });
+  applyVis(); poke();
+}
+function setConf(k, quietly) {
+  if (!CONFS.some(c => c[0] === k)) k = 'vidotto';
+  CONF = k; try { localStorage.setItem('bs-b3-conf', k); } catch (e) {}
+  const s = E('b3Conf'), f = E('b3Fin'); if (s) s.value = k; if (f) f.disabled = k === 'burst';   // o acabamento do Kit Burst é o do modelo
+  if (!kit) return Promise.resolve();
+  E('b3Load').textContent = 'Trocando a bateria…'; E('b3Load').hidden = false;
+  return kitLoad().then(() => {
+    if (CONF !== k) return;
+    build(); LIVE.tl = LIVE.last = null; LIVE.lastTau = null; setFocus(FOCUS_K, false); E('b3Load').hidden = true; poke();
+    if (!quietly) toast(CONFS.find(c => c[0] === k)[1]);
+  });
 }
 // peças que o modelo da bateria não tem e que continuam desenhadas pelo app
 const KIT_EXTRA = new Set(['piccolo', 'bolsa']);
@@ -1945,7 +2012,7 @@ function kitAttach() {
   const piv = {pedal_sapata: RIG.kb, pedal_sapata_2: RIG.slb, pedal_batedor_1: RIG.beater, pedal_batedor_2: RIG.beater2, 'estante-chimbal_sapata': RIG.hb,
     'cowbell-pe_sapata': PEDCB && PEDCB.cbb, 'cowbell-pe_batedor': PEDCB && PEDCB.bt};
   PARTS.forEach(p => {
-    if (p.key === 'baterista' || KIT_EXTRA.has(p.key)) return;   // peças desenhadas aqui (piccolo, bolsa) ficam como estão
+    if (p.key === 'baterista' || KIT_EXTRA.has(p.key) || (CONF === 'burst' && !BURST.keep.has(p.key))) return;   // peças desenhadas aqui (piccolo, bolsa) ficam como estão
     const old = []; p.obj.traverse(o => { if (o.isMesh) old.push(o); });
     old.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
     const src = N[p.key]; src.updateMatrixWorld(true);
@@ -2018,6 +2085,8 @@ function realAttach() {
   root.traverse(o => { if (o.isBone) { const k = o.name.replace(/^mixamorig\d*:?/, ''); if (!B[k]) B[k] = o; } });
   if (!B.Hips || !B.LeftHand) { REAL.fail = true; return; }
   root.position.set(0, 0, 0); root.quaternion.identity(); root.scale.setScalar(1);
+  // ao trocar de configuração o personagem é ligado de novo: os ossos voltam à pose original do arquivo
+  root.traverse(o => { if (!o.isBone) return; const u = o.userData; if (u.p0) { o.position.copy(u.p0); o.quaternion.copy(u.q0); o.scale.copy(u.s0); } else { u.p0 = o.position.clone(); u.q0 = o.quaternion.clone(); u.s0 = o.scale.clone(); } });
   RIG.g.add(root); RIG.g.updateMatrixWorld(true);
   // escala: da bacia ao pescoço do personagem igual à do baterista do app
   const wp = b => b.getWorldPosition(V(0, 0, 0));
@@ -2537,6 +2606,7 @@ function build() {
   lathe([[.001, .455], [.16, .455], [.178, .468], [.186, .49], [.182, .512], [.165, .526], [.12, .533], [.001, .535]], M.seat, th).position.set(TX, 0, TZ);
   add('banco', 'Banco', 'ferragens', th, [0, 0, -.45]);
 
+  confPlace();
   // baterista: pontos de toque das peças, pose de repouso e esqueleto
   CT = contacts();
   add('baterista', 'Baterista', 'baterista', drummer(restSt([CT.caixa[0], CT.chimbal[1]])), [0, 0, -.45]);
@@ -2545,7 +2615,9 @@ function build() {
 
   applyVis();
   if (REAL.on) { if (REAL.scene) realAttach(); else realLoad(); }
-  if (KITG.scene) kitAttach(); else kitLoad();
+  if (KITG.raw) { kitFresh(); kitAttach(); }
+  if (CONF === 'burst' && BURST.raw) confAttach();
+  if (!KITG.raw || (CONF === 'burst' && !BURST.raw)) kitLoad();
 }
 function hits(dt) {
   let on = false;
@@ -2581,7 +2653,7 @@ function hits(dt) {
   return on;
 }
 function applyVis() {
-  PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
+  PARTS.forEach(p => { p.obj.visible = confHas(p.key) && (FOCUS_SET ? FOCUS_SET.has(p.key) : true); });
   if (DECOR) DECOR.visible = !FOCUS_SET;
   if (RIG) poseRig(restSt());
   poke();
@@ -2852,7 +2924,7 @@ function compileTl(tl, loops) {
       let g = groups.get(key); if (!g) groups.set(key, g = {t: it.t, h: [], f: []});
       const vel = n.ghost ? .2 : (acc ? 1.12 : .75) * dyn;
       if (n.inst === 'bass' || n.inst === 'bass2' || n.inst === 'hiHatPedal' || n.inst === 'cowbellFoot') g.f.push({inst: n.inst, vel, dyn, acc: acc && !n.ghost, ghost: !!n.ghost});
-      else if (PIECE[n.inst]) g.h.push({inst: n.inst, key: PIECE[n.inst], vel, ghost: !!n.ghost, acc, dyn, stk: e.sticking, orn: e.ornament, d: it.d || beat});
+      else if (PIECE[n.inst]) g.h.push({inst: n.inst, key: confKey(PIECE[n.inst]), vel, ghost: !!n.ghost, acc, dyn, stk: e.sticking, orn: e.ornament, d: it.d || beat});
     }
   }
   const G = [...groups.values()].sort((a, b) => a.t - b.t);
@@ -3129,6 +3201,8 @@ function animate(dt) {
   // motor de técnica: escolhas guardadas no aparelho; mudar recompila a partitura na hora
   { const el = E('b3Fin'); el.innerHTML = Object.keys(FIN).map(k => `<option value="${k}">${FIN[k].nome}</option>`).join(''); el.value = FINK;
     el.onchange = () => { toast('Acabamento: ' + FIN[el.value].nome); setTimeout(() => setFin(el.value), 30); }; }
+  { const el = E('b3Conf'); el.innerHTML = CONFS.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); el.value = CONF; E('b3Fin').disabled = CONF === 'burst';
+    el.onchange = () => setConf(el.value); }
   [['b3Mao', TEC_MAO, 'mao'], ['b3Pe', TEC_PE, 'pe'], ['b3Hat', TEC_HAT, 'hat']].forEach(([id, L, k]) => {
     const el = E(id);
     L.forEach(([v, n]) => { const o = document.createElement('option'); o.value = v; o.textContent = n; el.appendChild(o); });
@@ -3349,7 +3423,7 @@ function film(o) {
   const W1 = o.w || 800, H1 = o.h || 450, W2 = o.tw || 480, H2 = o.th || 300, TY = o.ty || 40;
   FILM = {};
   FOCUS_SET = f.parts ? new Set([...f.parts, 'banco', 'baterista']) : null;
-  PARTS.forEach(p => { p.obj.visible = FOCUS_SET ? FOCUS_SET.has(p.key) : true; });
+  PARTS.forEach(p => { p.obj.visible = confHas(p.key) && (FOCUS_SET ? FOCUS_SET.has(p.key) : true); });
   if (DECOR) DECOR.visible = !FOCUS_SET;
   turn.rotation.y = 0;
   PM.top.map = stageTex();
@@ -3364,7 +3438,7 @@ function film(o) {
   let last = null;
   const F = FILM = {
     canvas: renderer.domElement, shapes, shots: shots.length, focus: f.k, focusName: f.n,
-    where(inst) { const k = WH3[inst]; return k && shapes[k] ? k : null; },
+    where(inst) { const k = confKey(WH3[inst]); return k && shapes[k] ? k : null; },
     frame(tau, k, u) {
       if (FILM !== F) return null;
       if (last == null || tau < last - 1e-6 || tau - last > .5) quiet();
@@ -3414,6 +3488,6 @@ function camView() {
 }
 const realWait = () => new Promise(res => { if (REAL.on) realLoad(); const t0 = Date.now(), t = setInterval(() => { if (!REAL.on || REAL.scene || REAL.fail || Date.now() - t0 > 12000) { clearInterval(t); res(); } }, 80); });
 const ready = ms => Promise.race([Promise.all([kitLoad(), realWait()]), new Promise(r => setTimeout(r, ms || 12000))]);
-return {ready, show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, setFin, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, KITG, renderer, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
+return {ready, show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, setFin, setConf, PARTS, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, KITG, renderer, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
 }
 })();
