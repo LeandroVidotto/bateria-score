@@ -79,7 +79,7 @@ const style = document.createElement('style'); style.textContent = css; document
 const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
-<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button><select id="b3Real" aria-label="Baterista"><option value="1">Baterista realista</option><option value="0">Baterista do app</option></select></div>
+<div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button></div>
 <div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><select id="b3Fin" aria-label="Acabamento dos tambores"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
@@ -703,7 +703,7 @@ const PM = {
 // sala de gravação pequena (6,4 m × 6,4 m, pé-direito de 3 m): parede de ripas de carvalho com LED atrás do baterista,
 // painéis acústicos de tecido nas laterais, bass traps nos cantos, nuvem acústica com spots sobre a bateria e o vidro
 // da técnica na frente. Cada parede some quando a câmera passa para o lado de fora dela (a sala vira uma maquete aberta)
-const RM = {x0: -3.2, x1: 3.2, z0: -3, z1: 3.4, h: 3};
+const RM = {x0: -2.55, x1: 2.55, z0: -2.45, z1: 2.75, h: 2.8};   // estúdio menor
 const ROOM = [];
 // cenário: só o estúdio de gravação (a sala 360° saiu)
 const CEN = {floor: null};
@@ -759,7 +759,6 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
   };
   const wL = wall(D, RM.x1, cz, -Math.PI / 2, V(-1, 0, 0)), wRt = wall(D, RM.x0, cz, Math.PI / 2, V(1, 0, 0));
   panels(wL, D, 1); panels(wRt, D, 3);
-  studioGear(wL, wRt, D);
   // frente: vidro da técnica e, atrás dele, a sala de controle de verdade (mesa de som, monitores, telas, rack e cadeira)
   {
     const ww = 2.6, wh = 1.15, wy = 1.55, g = new THREE.Group(); g.position.set(cx, 0, RM.z1); g.rotation.y = Math.PI; scene.add(g);
@@ -775,7 +774,7 @@ const PLANK = plankTex(); PLANK.repeat.set(1.7, 1.7);
     [[0, wy + wh / 2 + .04, ww + .16, .08], [0, wy - wh / 2 - .04, ww + .16, .08], [-ww / 2 - .04, wy, .08, wh], [ww / 2 + .04, wy, .08, wh]].forEach(([x, y, w, h]) => {
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .22), fr); m.position.set(x, y, -.06); g.add(m);
     });
-    [-1, 1].forEach(sd => { const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1.9, .07), fabric[0]); b.position.set(sd * 2.35, 1.6, .035); g.add(b); });
+    [-1, 1].forEach(sd => { const b = new THREE.Mesh(new THREE.BoxGeometry(.7, 1.8, .07), fabric[0]); b.position.set(sd * 2.0, 1.5, .035); g.add(b); });
     // luz de gravação acesa acima do vidro
     const [rc, rg] = cnv(256, 80); rg.fillStyle = '#1a0606'; rg.fillRect(0, 0, 256, 80); rg.fillStyle = '#ff2b2b'; rg.font = 'bold 54px sans-serif'; rg.textAlign = 'center'; rg.textBaseline = 'middle';
     rg.shadowColor = '#ff2b2b'; rg.shadowBlur = 18; rg.fillText('● REC', 128, 42);
@@ -1862,7 +1861,6 @@ function kitFin() { KITG.wood.forEach(({o, m}) => { o.material = FINK === 'vidot
    A cada quadro cada osso do personagem é girado para apontar para as juntas calculadas (ombro, cotovelo, punho, quadril,
    joelho, tornozelo, coluna e cabeça) e colocado nelas; os dedos fecham em volta da baqueta. As baquetas continuam as do app. */
 const REAL = {on: true, root: null, B: null, bind: null, loading: false, fail: false};
-try { if (localStorage.getItem('bs-b3-real') === '0') REAL.on = false; } catch (e) {}
 function realLib() {
   if (THREE.GLTFLoader) return Promise.resolve();
   return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'gltfloader.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
@@ -2957,7 +2955,6 @@ function animate(dt) {
   E('b3Ver').onclick = () => { TEC.ver = !TEC.ver; tecSave(); E('b3Ver').setAttribute('aria-pressed', TEC.ver); if (!TEC.ver) E('b3Tec').hidden = true; if (RIG && RIG.bands) RIG.bands.forEach(b => { b.visible = TEC.ver; }); poke(); };
   E('b3Spin').onclick = () => setSpin(!S.spin);
   E('b3Pip').onclick = () => setPip(!PIP.on);
-  E('b3Real').onchange = e => setReal(e.target.value === '1');
   E('b3Fx').onclick = () => setFx(!POST.on);
   setFx(POST.on);
   setPip(PIP.on);
