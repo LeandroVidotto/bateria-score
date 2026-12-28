@@ -18,7 +18,7 @@ window.Bateria3D = {
   focusKey(cfg) { if (!api) api = boot(cfg); return api.focusKey(); },
   // ângulo da câmera deixado na tela, para o vídeo usar o mesmo: {p, t} ou null se a Bateria 3D ainda não foi aberta
   camView() { return api ? api.camView() : null; },
-  // espera a bateria modelada chegar (no máximo 8 s) antes de filmar
+  // espera a bateria e o baterista chegarem (no máximo 12 s) antes de filmar
   ready(cfg) { if (!api) api = boot(cfg); return api.ready(); },
   get _t() { return api && api._t; }
 };
@@ -1858,7 +1858,7 @@ function kitAttach() {
 // acabamento escolhido no painel: o da bateria do Leandro é o do modelo; os outros entram no lugar da madeira
 function kitFin() { KITG.wood.forEach(({o, m}) => { o.material = FINK === 'vidotto' ? m : M.wood; }); }
 // aplica a pose: ossos, plataformas dos pedais, batedor do bumbo e abertura do chimbal
-/* ---------- baterista realista: personagem com esqueleto (baterista.glb) movido pela mesma pose do baterista do app ----------
+/* ---------- baterista realista: personagem com esqueleto (leandro.glb) movido pela mesma pose do baterista do app ----------
    A cada quadro cada osso do personagem é girado para apontar para as juntas calculadas (ombro, cotovelo, punho, quadril,
    joelho, tornozelo, coluna e cabeça) e colocado nelas; os dedos fecham em volta da baqueta. As baquetas continuam as do app. */
 const REAL = {on: true, root: null, B: null, bind: null, loading: false, fail: false};
@@ -1868,13 +1868,23 @@ function realLib() {
   return new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'gltfloader.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
 }
 function realLoad() {
-  if (REAL.root || REAL.loading || REAL.fail) return;
+  if (REAL.root || REAL.scene || REAL.loading || REAL.fail) return;
   REAL.loading = true;
-  realLib().then(() => new THREE.GLTFLoader().load('baterista.glb', gl => {
+  // leandro.glb: o baterista com o rosto, o cabelo e a roupa do Leandro; se não carregar, o personagem anterior
+  const ld = (f, ok, no) => new THREE.GLTFLoader().load(f, ok, undefined, no);
+  const both = (ok, no) => ld('leandro.glb', ok, () => ld('baterista.glb', ok, no));
+  realLib().then(() => both(gl => {
     REAL.loading = false; REAL.scene = gl.scene;
-    gl.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });
+    // luz do estúdio: pele um pouco mais fechada (não estoura no refletor) e tecido mais claro (não vira preto)
+    const TOM = {rosto: .6, pele: .6, olho: .7, camiseta: 2.1, jeans: 2.6, tenis: 1.3, cabelo: .95};
+    gl.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+      const t = TOM[o.material.name];
+      if (t && !o.material.userData.tom) { o.material.userData.tom = 1; o.material.color.setScalar(t); if (o.material.map) o.material.map.anisotropy = 4; }
+    });
     realAttach(); poke();
-  }, undefined, () => { REAL.loading = false; REAL.fail = true; }), () => { REAL.loading = false; REAL.fail = true; });
+  }, () => { REAL.loading = false; REAL.fail = true; }), () => { REAL.loading = false; REAL.fail = true; });
 }
 const RB = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', 'LeftShoulder', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightShoulder', 'RightArm', 'RightForeArm', 'RightHand',
   'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
@@ -3215,7 +3225,8 @@ function camView() {
   const q = new THREE.Quaternion().setFromAxisAngle(UP, -rad(S.turn));
   return {p: camera.position.clone().applyQuaternion(q).toArray(), t: controls.target.clone().applyQuaternion(q).toArray()};
 }
-const ready = ms => Promise.race([kitLoad(), new Promise(r => setTimeout(r, ms || 8000))]);
+const realWait = () => new Promise(res => { if (REAL.on) realLoad(); const t0 = Date.now(), t = setInterval(() => { if (!REAL.on || REAL.scene || REAL.fail || Date.now() - t0 > 12000) { clearInterval(t); res(); } }, 80); });
+const ready = ms => Promise.race([Promise.all([kitLoad(), realWait()]), new Promise(r => setTimeout(r, ms || 12000))]);
 return {ready, show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, setFin, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, KITG, renderer, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
 }
 })();
