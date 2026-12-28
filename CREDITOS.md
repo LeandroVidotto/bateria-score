@@ -54,3 +54,5 @@ arquivo separado (`lame.min.js`). Site do LAME: https://lame.sourceforge.io
 **Bateria 3D (`bateria-v101.glb`)** — modelo próprio, feito para este app a partir das fotos da bateria de Leandro Vidotto, sem marcas de fabricantes.
 
 **Baterista (`leandro.glb`)** — rosto, cabelo e roupa feitos para este app a partir das fotos de Leandro Vidotto, sobre a malha e o esqueleto do personagem anterior (`baterista.glb`), que fica como reserva.
+
+**Splash e china de todos os kits (`kit-pratos`)** — splash: Naked Drums, Wilkinson Audio (versão SFZ por kinwie), CC BY 4.0; china: MuldjordKit, DrumGizmo (Lars Muldjord), CC BY 4.0. O kit Vassourinha usa os próprios.

@@ -1,8 +1,8 @@
 // Bateria Score — funciona sem internet depois da primeira abertura.
 // Ao publicar uma versão nova, mude o número abaixo.
-const CACHE = 'bateria-score-v102';
+const CACHE = 'bateria-score-v103';
 const FILES = ['./index.html', './manifest.json', './lame.min.js',
-  './kit-estudio.json', './kit-estudio.mp3', './kit-perc.json', './kit-perc.mp3',
+  './kit-estudio.json', './kit-estudio.mp3', './kit-perc.json', './kit-perc.mp3', './kit-pratos.json', './kit-pratos.mp3',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
   './metodo-vinnie.js', './three.min.js', './bateria3d.js', './gltfloader.js', './fonts/texgyreadventor-bold.otf'];   // Bateria 3D abre sem internet
 // Modelos 3D (grandes): baixados à parte, para uma falha neles não cancelar a atualização do app.

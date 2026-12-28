@@ -1898,7 +1898,7 @@ const KITS = {
   muldjord: { label: 'Rock pesado — kit de metal com microfones de estúdio (Muldjord)', json: 'kit-muldjord.json' },
   pearl: { label: 'Rock — Pearl (som anterior)', legacy: true }
 };
-const Kit = { id: null, inst: null, stereo: false, loading: {}, packs: {}, perc: null, lastRR: {} };
+const Kit = { id: null, inst: null, stereo: false, loading: {}, packs: {}, perc: null, pratos: null, lastRR: {} };
 const Player = { ctx: null, noise: null, out: null, playing: false, t0: 0, raf: 0, last: '', ir: null };
 const kitId = () => KITS[prefs.kit] ? prefs.kit : 'estudio';
 
@@ -1952,9 +1952,10 @@ function ensureKit(ac) {
   if (!Kit.loading[id]) {
     Kit.loading[id] = Promise.all([
       KITS[id].legacy ? loadLegacy(ac) : loadPack(ac, KITS[id].json),
-      loadPack(ac, 'kit-perc.json').catch(() => null)
-    ]).then(([pack, perc]) => {
-      if (kitId() === id) { Kit.id = id; Kit.inst = pack.inst; Kit.stereo = pack.stereo; Kit.perc = perc; }
+      loadPack(ac, 'kit-perc.json').catch(() => null),
+      loadPack(ac, 'kit-pratos.json').catch(() => null)
+    ]).then(([pack, perc, pratos]) => {
+      if (kitId() === id) { Kit.id = id; Kit.inst = pack.inst; Kit.stereo = pack.stereo; Kit.perc = perc; Kit.pratos = pratos; }
       return pack.inst;
     }).catch(e => { delete Kit.loading[id]; throw e; });
   }
@@ -2006,8 +2007,9 @@ function findSound(inst) {
     for (let hop = 0; e && e.alias && hop < 3; hop++) { rate *= e.rate || 1; gain *= e.gain || 1; k = e.alias; e = map[k]; }
     return e && e.layers ? e : null;
   };
-  // splash e china sempre com amostra de prato de verdade: se o kit só tem um apelido (o ataque tocado mais agudo),
-  // usa o splash/china reais do pacote de reserva
+  // splash e china: gravações de um splash e de um china de verdade (kit-pratos), iguais em todos os kits, porque vários
+  // pacotes só tinham um prato de ataque nesse lugar. A vassourinha tem os dois próprios, tocados com vassoura.
+  if ((inst === 'splash' || inst === 'china') && Kit.pratos && Kit.id !== 'vassoura') return { e: Kit.pratos.inst[inst], rate, gain: inst === 'splash' ? 1.35 : 1.25, stereo: true, key: 'p-' + inst };
   const fake = (inst === 'splash' || inst === 'china') && Kit.inst && Kit.inst[inst] && Kit.inst[inst].alias;
   let e = fake ? null : look(Kit.inst), stereo = Kit.stereo;
   if (!e && Kit.perc && !['hiHatRemote', 'crash2', 'crash3', 'bass2'].includes(inst)) { k = inst; rate = 1; gain = 1; e = look(Kit.perc.inst); stereo = true; }
@@ -3925,7 +3927,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v102';
+const APP_VERSION = 'bateria-score-v103';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
