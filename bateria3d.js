@@ -18,6 +18,8 @@ window.Bateria3D = {
   focusKey(cfg) { if (!api) api = boot(cfg); return api.focusKey(); },
   // ângulo da câmera deixado na tela, para o vídeo usar o mesmo: {p, t} ou null se a Bateria 3D ainda não foi aberta
   camView() { return api ? api.camView() : null; },
+  // espera a bateria modelada chegar (no máximo 8 s) antes de filmar
+  ready(cfg) { if (!api) api = boot(cfg); return api.ready(); },
   get _t() { return api && api._t; }
 };
 
@@ -286,6 +288,7 @@ placeKey();
 // acabamentos dos tambores (cascos): madeiras envernizadas, bursts, sparkles, laca e pérola.
 // Ruído periódico na horizontal: a textura dá a volta no casco sem emenda
 const FIN = {
+  vidotto: {nome: 'Raiz com degradê preto', a: [96, 54, 28], b: [176, 112, 62], burst: [12, 8, 6], cat: 1},
   ambar: {nome: 'Bordo âmbar', a: [158, 96, 32], b: [228, 160, 70], burst: null},
   natural: {nome: 'Bordo natural', a: [196, 150, 96], b: [240, 210, 160], burst: null},
   nogueira: {nome: 'Nogueira', a: [70, 38, 20], b: [140, 86, 48], burst: null, cat: 1},
@@ -367,13 +370,14 @@ function woodTex(kind) {
   const mat = F.sp ? {metalness: .55, roughness: .32, bumpScale: .0012} : F.solid ? {metalness: 0, roughness: .2, bumpScale: 0} : F.pearl ? {metalness: .15, roughness: .3, bumpScale: .0002} : {metalness: 0, roughness: .62, bumpScale: .0003};
   return (FIN_CACHE[kind] = {map, bump, mat});
 }
-let FINK = 'ambar';
+let FINK = 'vidotto';
 try { const v = localStorage.getItem('bs-b3-fin'); if (FIN[v]) FINK = v; } catch (e) {}
 function setFin(k) {
-  if (!FIN[k]) k = 'ambar'; FINK = k;
+  if (!FIN[k]) k = 'vidotto'; FINK = k;
   try { localStorage.setItem('bs-b3-fin', k); } catch (e) {}
   const t = woodTex(k), m = M.wood;
   m.map = t.map; m.bumpMap = t.bump; Object.assign(m, t.mat); m.needsUpdate = true;
+  if (typeof kitFin === 'function') kitFin();
   const sel = document.getElementById('b3Fin'); if (sel) sel.value = k;
   if (typeof poke === 'function') poke();
 }
@@ -1799,6 +1803,60 @@ function restSt(h) {
   st.yaw = yawOf(st); st.hy = .35 * st.yaw;
   return st;
 }
+/* ---------- bateria modelada (bateria.glb), feita a partir das fotos da bateria do Leandro ----------
+   O arquivo usa as mesmas posições do kit montado aqui: cada nó da raiz tem a chave da peça, "_mov" é a parte que balança
+   com o toque e as sapatas e batedores têm o eixo no próprio nó. As malhas do kit saem e as do modelo entram nos mesmos
+   grupos, então toque, animação, foco, contato das baquetas e vídeo seguem iguais. Se o arquivo não carregar, fica o kit daqui. */
+const KITG = {scene: null, wood: [], p: null, ok: false};
+function kitLoad() {
+  if (!KITG.p) KITG.p = realLib().then(() => new Promise((res, rej) => new THREE.GLTFLoader().load('bateria.glb', res, undefined, rej)))
+    .then(gl => { KITG.scene = gl.scene; if (kit) kitAttach(); }).catch(e => { KITG.scene = null; console.warn('bateria.glb', e); });
+  return KITG.p;
+}
+function kitAttach() {
+  const rt = KITG.scene && KITG.scene.children.find(n => n.children.some(c => c.name === 'bumbo'));
+  if (!rt || KITG.ok || !kit) return;
+  const N = {}; rt.children.forEach(n => { N[n.name] = n; });
+  if (!PARTS.every(p => p.key === 'baterista' || N[p.key])) return;   // modelo incompleto: fica o kit daqui
+  const mats = new Set();
+  rt.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; [].concat(o.material).forEach(m => mats.add(m)); } });
+  mats.forEach(m => {
+    // mesma luz da ferragem do app: o reflexo do estúdio, sem estourar o brilho nos pedais
+    const L = {chrome: ['chrome', .9], chrome_fosco: ['chrome', .85], aco: ['chrome', .8]}[m.name];
+    if (L) { m.color.copy(M[L[0]].color); m.roughness = M[L[0]].roughness; m.roughnessMap = M[L[0]].roughnessMap; m.envMap = CHROME_ENV; m.envMapIntensity = L[1]; }
+    if (m.name === 'aluminio') { m.color.setRGB(.36, .37, .39); m.metalness = .85; m.roughness = .42; }
+    if (m.name === 'madeira' || m.name === 'aro_bumbo') m.envMapIntensity = .75;
+    if (m.map) m.map.anisotropy = 4;
+    if (m.name === 'prato') { m.emissive.setRGB(1, 1, 1); m.emissiveMap = m.map; m.emissiveIntensity = .09; m.envMapIntensity = 1.2; }   // como o bronze do app, visto por baixo
+  });
+  // peças que giram: o nó entra no grupo animado, com o eixo no mesmo lugar
+  const piv = {pedal_sapata: RIG.kb, pedal_sapata_2: RIG.slb, pedal_batedor_1: RIG.beater, pedal_batedor_2: RIG.beater2, 'estante-chimbal_sapata': RIG.hb,
+    'cowbell-pe_sapata': PEDCB && PEDCB.cbb, 'cowbell-pe_batedor': PEDCB && PEDCB.bt};
+  PARTS.forEach(p => {
+    if (p.key === 'baterista') return;
+    const old = []; p.obj.traverse(o => { if (o.isMesh) old.push(o); });
+    old.forEach(o => { o.parent.remove(o); o.geometry.dispose(); });
+    const src = N[p.key]; src.updateMatrixWorld(true);
+    // matriz da peça parada, no espaço do kit
+    const at = g => { const m = new THREE.Matrix4(); for (let o = g; o && o !== kit; o = o.parent) { o.updateMatrix(); m.premultiply(o.matrix); } return m; };
+    const put = (n, g) => { const m = at(g).invert().multiply(n.matrixWorld); g.add(n); m.decompose(n.position, n.quaternion, n.scale); };
+    src.children.slice().forEach(n => {
+      const g = piv[n.name];
+      if (g) { g.position.copy(n.position); g.add(n); n.position.set(0, 0, 0); n.quaternion.identity(); return; }
+      if (/_mov/.test(n.name)) {
+        if (p.kind === 'drum') { p.drum.userData.body.scale.setScalar(1); put(n, p.drum.userData.body); return; }
+        if (p.c) { p.c.add(n); n.position.set(0, 0, 0); n.quaternion.identity(); return; }
+      }
+      put(n, p.obj);
+    });
+    if (src.isMesh) put(src, p.obj);
+    p.obj.traverse(o => { o.userData.pk = p.i; if (o.isMesh && [].concat(o.material).some(m => m.name === 'madeira')) KITG.wood.push({o, m: o.material}); });
+  });
+  KITG.ok = true;
+  kitFin(); applyVis(); poke();
+}
+// acabamento escolhido no painel: o da bateria do Leandro é o do modelo; os outros entram no lugar da madeira
+function kitFin() { KITG.wood.forEach(({o, m}) => { o.material = FINK === 'vidotto' ? m : M.wood; }); }
 // aplica a pose: ossos, plataformas dos pedais, batedor do bumbo e abertura do chimbal
 /* ---------- baterista realista: personagem com esqueleto (baterista.glb) movido pela mesma pose do baterista do app ----------
    A cada quadro cada osso do personagem é girado para apontar para as juntas calculadas (ombro, cotovelo, punho, quadril,
@@ -2298,6 +2356,7 @@ function build() {
 
   applyVis();
   if (REAL.on) { if (REAL.scene) realAttach(); else realLoad(); }
+  if (KITG.scene) kitAttach(); else kitLoad();
 }
 function hits(dt) {
   let on = false;
@@ -2325,7 +2384,8 @@ function hits(dt) {
     if (p.hit < .003) {
       p.hit = 0;
       if (p.kind === 'drum') { p.drum.userData.body.scale.setScalar(1); if (p.beater && !LIVE.bl) p.beater.rotation.x = -.35; }
-      else if (p.kind === 'cym' || p.kind === 'bell') p.c.rotation.set(0, 0, 0);
+      else if (p.kind === 'cym') p.c.rotation.set(0, 0, 0);
+      else if (p.kind === 'bell') p.c.rotation.x = 0;   // o cowbell do pé continua virado como o pedal
       else if (p.kind === 'hat') { if (!LIVE.bl) p.hiG.position.y = p.hy; p.c.rotation.set(0, 0, 0); }
     }
   });
@@ -2979,8 +3039,9 @@ function show() {
         setFocus(FOCUS_K, false);
         setS(camera.aspect < .9 ? 5.5 : 4.4, VIEWS.home[1], rad(VIEWS.home[0]));
         if (FOCUS_K !== 'kit') focusCam();
-        E('b3Load').hidden = true;
-      } catch (err) { E('b3Load').textContent = 'Não foi possível montar a bateria 3D neste aparelho.'; }
+        // a mensagem sai quando a bateria modelada entra (ou em 6 s, com o kit simples enquanto ela carrega)
+        Promise.race([kitLoad(), new Promise(r => setTimeout(r, 6000))]).then(() => { E('b3Load').hidden = true; poke(); });
+      } catch (err) { E('b3Load').textContent = 'Não foi possível montar a bateria 3D neste aparelho.'; console.warn(err); }
       poke();
     }, 60);
   } else if (!camReady && kit) {
@@ -3154,6 +3215,7 @@ function camView() {
   const q = new THREE.Quaternion().setFromAxisAngle(UP, -rad(S.turn));
   return {p: camera.position.clone().applyQuaternion(q).toArray(), t: controls.target.clone().applyQuaternion(q).toArray()};
 }
-return {show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, setFin, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
+const ready = ms => Promise.race([kitLoad(), new Promise(r => setTimeout(r, ms || 8000))]);
+return {ready, show, hide, film, camView, focusList: () => FOCUS.map(f => ({k: f.k, n: f.n})), focusKey: () => FOCUS_K, isOpen: () => !panel.hidden, _t: {PIP, poke, setFin, get REAL() { return REAL; }, get CT() { return CT; }, get RIG() { return RIG; }, KITG, renderer, get LIVE() { return LIVE; }, solvePose, playState, restSt, setS, goView, focusCam, setFocus, compileTl, PART, camera, controls, poke}};
 }
 })();
