@@ -1845,7 +1845,7 @@ function contacts() {
     let C, n, R;
     if (p.kind === 'drum' && p.key !== 'bumbo') { const m = loc(p.drum.userData.top); C = V(0, 0, 0).applyMatrix4(m); n = V(0, 1, 0).transformDirection(m); R = p.drum.userData.r; }
     else if (p.kind === 'cym' || p.kind === 'hat') { const m = loc(p.c); C = V(0, 0, 0).applyMatrix4(m); n = V(0, 1, 0).transformDirection(m); R = p.R; }
-    else if (p.kind === 'bell') { C = V(0, 0, 0).applyMatrix4(loc(p.c)).add(V(0, .04, 0)); n = Y_.clone(); R = .05; }
+    else if (p.kind === 'bell') { C = V(0, 0, 0).applyMatrix4(loc(p.c)).add(V(0, p.key === 'cowbell' ? .025 : .04, 0)); n = Y_.clone(); R = .05; }
     else return;
     const toD = V(TX - C.x, 0, TZ - C.z).projectOnPlane(n).normalize(), lat = X_.clone().projectOnPlane(n).normalize();
     const at = (s, r, l, up) => C.clone().addScaledVector(toD, r).addScaledVector(lat, (s ? -1 : 1) * l).addScaledVector(n, up);
@@ -1902,7 +1902,7 @@ function kitAttach() {
   if (!rt || KITG.ok || !kit) return;
   const N = {}; rt.children.forEach(n => { N[n.name] = n; });
   if (!PARTS.every(p => p.key === 'baterista' || N[p.key])) return;   // modelo incompleto: fica o kit daqui
-  const mats = new Set();
+  const mats = new Set(), bells = [];
   rt.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; [].concat(o.material).forEach(m => mats.add(m)); } });
   mats.forEach(m => {
     // mesma luz da ferragem do app: o reflexo do estúdio, sem estourar o brilho nos pedais
@@ -1921,6 +1921,23 @@ function kitAttach() {
     const g = new THREE.Group(); g.name = k; g.position.copy(n.position); g.quaternion.copy(n.quaternion); footboard(g, L, w); mergeStatic(g);
     const h = new THREE.Group(); h.name = k + '_calcanhar'; h.position.copy(n.position); h.rotation.y = E3.setFromQuaternion(n.quaternion).y; heelPlate(h, w);
     n.parent.add(g, h); n.parent.remove(n);
+  });
+  // fundo dos cowbells: tampa a ponta estreita com uma chapa que acompanha o contorno
+  rt.traverse(o => { if (o.isMesh && o.material.name === 'cowbell' && !o.userData.tampa) { o.userData.tampa = 1; bells.push(o); } });
+  bells.forEach(o => {
+    const P = o.geometry.attributes.position, pt = []; for (let i = 0; i < P.count; i++) pt.push(new THREE.Vector3().fromBufferAttribute(P, i));
+    const bb = new THREE.Box3().setFromPoints(pt), sz = bb.getSize(V(0, 0, 0)), k = sz.y > sz.x && sz.y > sz.z ? 'y' : 'z';
+    const end = m => { const q = pt.filter(v => Math.abs(v[k] - m) < .022), c = q.reduce((a, v) => a.add(v), V(0, 0, 0)).divideScalar(q.length); return {c, r: Math.max(...q.map(v => v.distanceTo(c)))}; };
+    const A = end(bb.min[k]), B = end(bb.max[k]), S = A.r < B.r ? A : B, G = S === A ? B : A, ax = S.c.clone().sub(G.c).normalize();
+    const far = Math.max(...pt.map(v => v.dot(ax))), ring = pt.filter(v => v.dot(ax) > far - .006);
+    const c = ring.reduce((a, v) => a.add(v), V(0, 0, 0)).divideScalar(ring.length), e1 = new THREE.Vector3().crossVectors(ax, Math.abs(ax.y) < .8 ? Y_ : X_).normalize(), e2 = new THREE.Vector3().crossVectors(ax, e1);
+    // contorno de fora: o ponto mais longe do centro em cada fatia de ângulo
+    const N = 40, out = Array(N).fill(null);
+    ring.forEach(v => { const d = v.clone().sub(c), x = d.dot(e1), y = d.dot(e2), i = Math.floor((Math.atan2(y, x) / (Math.PI * 2) + 1) * N) % N, r = Math.hypot(x, y); if (!out[i] || r > out[i].r) out[i] = {r, x, y, a: Math.atan2(y, x)}; });
+    const L = out.filter(Boolean).sort((a, b) => a.a - b.a); if (L.length < 4) return;
+    const geo = new THREE.ShapeGeometry(new THREE.Shape(L.map(q => V2(q.x * .985, q.y * .985)))), m = new THREE.Mesh(geo, o.material.clone());
+    m.material.side = THREE.DoubleSide; m.castShadow = m.receiveShadow = true;
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(e1, e2, ax)); m.position.copy(c).addScaledVector(ax, far - c.dot(ax) - .0015); o.add(m);
   });
   // peças que giram: o nó entra no grupo animado, com o eixo no mesmo lugar
   const piv = {pedal_sapata: RIG.kb, pedal_sapata_2: RIG.slb, pedal_batedor_1: RIG.beater, pedal_batedor_2: RIG.beater2, 'estante-chimbal_sapata': RIG.hb,
@@ -2384,7 +2401,7 @@ function build() {
   const snG = new THREE.Group(); snG.position.copy(SN); snG.rotation.set(-.06, 0, .04); snG.add(sn); badge(sn, inLocal(snG, V(-.4, 0, -1)));
   add('caixa', 'Caixa 14"', 'caixa', snG, [.3, .25, -.15], 'snare', 'drum', {drum: sn});
   const ss = new THREE.Group(), by = SN.y - .11;
-  tripod(ss, SN.x, SN.z, .2, .16, [0, 120, 200]);
+  tripod(ss, SN.x, SN.z, .2, .16, [-28, 44, 190]);   // pés entre os pedais, sem encostar no pedal duplo
   rod(V(SN.x, .19, SN.z), V(SN.x, by, SN.z), .011, M.chrome, ss);
   ball(V(SN.x, by, SN.z), .022, M.chrome, ss);
   wing(ss, V(SN.x, by, SN.z), V(1, 0, 0));
