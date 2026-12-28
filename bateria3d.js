@@ -1893,8 +1893,8 @@ function restSt(h) {
    grupos, então toque, animação, foco, contato das baquetas e vídeo seguem iguais. Se o arquivo não carregar, fica o kit daqui. */
 const KITG = {scene: null, wood: [], p: null, ok: false};
 function kitLoad() {
-  if (!KITG.p) KITG.p = realLib().then(() => new Promise((res, rej) => new THREE.GLTFLoader().load('bateria.glb', res, undefined, rej)))
-    .then(gl => { KITG.scene = gl.scene; if (kit) kitAttach(); }).catch(e => { KITG.scene = null; console.warn('bateria.glb', e); });
+  if (!KITG.p) KITG.p = realLib().then(() => new Promise((res, rej) => new THREE.GLTFLoader().load('bateria-v101.glb', res, undefined, rej)))
+    .then(gl => { KITG.scene = gl.scene; if (kit) kitAttach(); }).catch(e => { KITG.scene = null; console.warn('bateria-v101.glb', e); });
   return KITG.p;
 }
 function kitAttach() {

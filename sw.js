@@ -1,10 +1,13 @@
 // Bateria Score — funciona sem internet depois da primeira abertura.
 // Ao publicar uma versão nova, mude o número abaixo.
-const CACHE = 'bateria-score-v101';
+const CACHE = 'bateria-score-v102';
 const FILES = ['./index.html', './manifest.json', './lame.min.js',
   './kit-estudio.json', './kit-estudio.mp3', './kit-perc.json', './kit-perc.mp3',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png',
-  './metodo-vinnie.js', './three.min.js', './bateria3d.js', './gltfloader.js', './leandro.glb', './bateria.glb', './fonts/texgyreadventor-bold.otf'];   // Bateria 3D abre sem internet
+  './metodo-vinnie.js', './three.min.js', './bateria3d.js', './gltfloader.js', './fonts/texgyreadventor-bold.otf'];   // Bateria 3D abre sem internet
+// Modelos 3D (grandes): baixados à parte, para uma falha neles não cancelar a atualização do app.
+// Ao mudar um modelo, troque o NOME do arquivo (aqui e no bateria3d.js): assim nenhum cache entrega a cópia velha.
+const BIG = ['./leandro.glb', './bateria-v101.glb'];
 
 self.addEventListener('install', e => {
   // cache: 'reload' busca da rede de verdade (sem a cópia antiga do navegador)
@@ -12,6 +15,11 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: 'reload'})))
     .then(() => Promise.all(Object.keys(FRESH).map(f => fetch(GH + f + '?m=' + Date.now(), { mode: 'cors', cache: 'no-store' })
       .then(async r => { if (r.ok) await c.put('./' + f, new Response(await r.arrayBuffer(), { status: 200, headers: { 'Content-Type': FRESH[f] } })); }).catch(() => {})))))
+    .then(async () => {
+      // o modelo que não mudou é aproveitado do cache anterior; o novo é baixado agora ou, se falhar, ao abrir a Bateria 3D
+      const c = await caches.open(CACHE);
+      await Promise.all(BIG.map(async f => { try { const h = await caches.match(f); if (h) await c.put(f, h); else await c.add(new Request(f, {cache: 'reload'})); } catch (e) {} }));
+    })
     .then(() => self.skipWaiting()));
 });
 
