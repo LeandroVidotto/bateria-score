@@ -1471,7 +1471,7 @@ function headParts() {
 
 /* ---------- baterista: esqueleto, pose e técnica ---------- */
 // medidas de um homem de 1,78 m sentado: braço, antebraço, punho até o fulcro, baqueta à frente e atrás do fulcro, coxa e canela
-const BD = {lean: .15, Lu: .3, Lf: .265, Lh: .07, Ls: .29, Lb: .118, Lt: .44, Lc: .43, Go: .03};
+const BD = {lean: .2, Lu: .3, Lf: .265, Lh: .07, Ls: .29, Lb: .118, Lt: .44, Lc: .43, Go: .03};
 // pegada: a baqueta passa pelos dedos, do lado da palma, uns 3 cm abaixo da linha do punho; assim a ponta de trás
 // sai por baixo da base da mão, fora do antebraço, como na pegada real (palma para baixo)
 function gripUp(d, m, roll) { return Y_.clone().addScaledVector(d, -Y_.dot(d)).normalize().applyAxisAngle(d, -m * (roll != null ? roll : .2)); }
@@ -2594,14 +2594,15 @@ function tecNow() {
 }
 // fa: parte da altura feita pelo antebraço · wh: chicote · lag: o antebraço desce antes do punho · cap: altura máxima · flat: mesma altura
 // calibrado com vídeo (rastreamento de pose de lado): o punho de um baterista real sobe e desce bem mais com o antebraço
-// do que só dobrando o punho; o tronco fica uns 6° inclinado para a frente
+// do que só dobrando o punho (cotovelo ≈ 55% do punho, igual em dois bateristas medidos, inclusive Vinnie Colaiuta
+// numa clínica de 1994); o tronco fica uns 6–7° inclinado para a frente
 const PERFIL = {
   moeller: {fa: .48, wh: .55, lag: .1, cap: 1.2, el: .5},
-  downup: {fa: .28, wh: 0, lag: .03, cap: 1.05},
-  free: {fa: .46, wh: .06, lag: .05, cap: 1, flat: 1},
+  downup: {fa: .38, wh: 0, lag: .03, cap: 1.05},
+  free: {fa: .56, wh: .06, lag: .05, cap: 1, flat: 1},
   dedos: {fa: .03, wh: 0, lag: .015, cap: .38},
   braco: {fa: .9, wh: .12, lag: .07, cap: 1.1, el: .3},
-  pulso: {fa: .2, wh: 0, lag: .03, cap: 1.05}
+  pulso: {fa: .32, wh: 0, lag: .03, cap: 1.05}
 };
 function tecHands(hands, beat, mao) {
   hands.forEach(a => {

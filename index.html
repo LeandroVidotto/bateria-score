@@ -2006,7 +2006,10 @@ function findSound(inst) {
     for (let hop = 0; e && e.alias && hop < 3; hop++) { rate *= e.rate || 1; gain *= e.gain || 1; k = e.alias; e = map[k]; }
     return e && e.layers ? e : null;
   };
-  let e = look(Kit.inst), stereo = Kit.stereo;
+  // splash e china sempre com amostra de prato de verdade: se o kit só tem um apelido (o ataque tocado mais agudo),
+  // usa o splash/china reais do pacote de reserva
+  const fake = (inst === 'splash' || inst === 'china') && Kit.inst && Kit.inst[inst] && Kit.inst[inst].alias;
+  let e = fake ? null : look(Kit.inst), stereo = Kit.stereo;
   if (!e && Kit.perc && !['hiHatRemote', 'crash2', 'crash3', 'bass2'].includes(inst)) { k = inst; rate = 1; gain = 1; e = look(Kit.perc.inst); stereo = true; }
   return e ? { e, rate, gain, stereo, key: k } : null;
 }
@@ -3922,7 +3925,7 @@ $('#importFile').onchange = async e => {
 
 /* Atualização do app instalado: no iPhone o app volta de onde parou (não recarrega), então ele mesmo confere
    se há versão nova ao abrir e ao voltar para a tela, e mostra o aviso "Atualizar". A versão é a do sw.js. */
-const APP_VERSION = 'bateria-score-v98';
+const APP_VERSION = 'bateria-score-v99';
 const Upd = { last: 0, busy: false };
 const verNum = v => (String(v).match(/\d+$/) || [''])[0];
 async function checkUpdate(manual) {
