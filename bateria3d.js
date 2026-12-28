@@ -59,6 +59,8 @@ const css = `
 #b3Panel .b3tecrow select{flex:1 1 86px;min-width:0;font-size:13px}
 #b3Panel #b3Ver{flex:0 0 auto;font-size:13px}
 #b3Panel .b3tec{position:absolute;left:8px;top:8px;display:flex;flex-direction:column;gap:4px;pointer-events:none;font-size:13px;font-weight:700}
+#b3Panel .b3rg{display:inline-flex;flex:1 1 110px;max-width:210px;align-items:center;gap:6px;min-height:36px;font-size:12px;color:#dfe6ee;white-space:nowrap}
+#b3Panel .b3rg input{flex:1;width:50px;min-width:0;padding:0;accent-color:#e9b45a;touch-action:pan-y}
 #b3Panel .b3tec[hidden]{display:none}
 #b3Panel .b3tec span{background:rgba(12,15,19,.78);border:1px solid #3a434e;border-radius:9px;padding:3px 8px;color:#dfe6ee;white-space:nowrap}
 #b3Panel .b3tec b{display:inline-block;min-width:1.4em;text-align:center;border-radius:6px;margin-right:4px;background:#2c3440;color:#fff}
@@ -80,7 +82,7 @@ const panel = document.createElement('section');
 panel.id = 'b3Panel'; panel.hidden = true; panel.setAttribute('aria-label', 'Bateria 3D');
 panel.innerHTML = `<div class="b3bar"><button id="b3Play" aria-pressed="false">▶ Tocar</button><select id="b3Focus" aria-label="Foco"></select><button id="b3Full" aria-pressed="false" aria-label="Tela cheia">⤢</button><button id="b3Close" aria-label="Fechar a bateria 3D">✕</button>
 <div class="b3row"><select id="b3View" aria-label="Câmera"></select><button id="b3Spin" aria-pressed="false" aria-label="Girar 360°">⟳ 360°</button><button id="b3Pip" aria-pressed="true" aria-label="Mostrar a câmera dos pés no canto">🦶 Pés</button><button id="b3Fx" aria-pressed="true" aria-label="Efeitos de imagem: brilho e cor de cinema">✨ Efeitos</button></div>
-<div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><select id="b3Fin" aria-label="Acabamento dos tambores"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button></div></div>
+<div class="b3tecrow"><select id="b3Mao" aria-label="Técnica das mãos"></select><select id="b3Pe" aria-label="Técnica do bumbo"></select><select id="b3Hat" aria-label="Técnica do pé do chimbal"></select><select id="b3Fin" aria-label="Acabamento dos tambores"></select><button id="b3Ver" aria-pressed="true" aria-label="Mostrar os golpes na tela">Golpes</button><label class="b3rg"><span>☀ Luz</span><input type="range" id="b3Luz" min="50" max="150" step="5" value="100" aria-label="Luz da cena"></label><label class="b3rg"><span>Reflexos</span><input type="range" id="b3Ref" min="0" max="100" step="5" value="50" aria-label="Brilho dos reflexos no cromado e nos pratos"></label></div></div>
 <div class="b3vp"><canvas id="b3Cv" aria-label="Bateria em 3D. Arraste para girar, use a pinça para aproximar e toque numa peça para ouvir."></canvas><div class="b3load" id="b3Load">Montando a bateria e o baterista…</div><div class="b3toast" id="b3Toast" role="status"></div><div class="b3pip" id="b3PipBox" hidden><span>Pés</span></div><div class="b3tec" id="b3Tec" hidden></div><p class="b3hint">Arraste para girar · pinça para zoom · toque numa peça para ouvir</p></div>`;
 cfg.host.insertBefore(panel, cfg.host.firstChild);
 const E = id => panel.querySelector('#' + id);
@@ -106,8 +108,18 @@ scene.background = C(0x0b0e13);
    spots, reflexos fortes no cromado e nos pratos) viram um brilho borrado em 4 níveis que é somado de volta; no fim,
    tone mapping ACES, gradação de cor (sombras levemente frias, luzes quentes, contraste, saturação) e vinheta. */
 const POST = {on: true, w: 0, h: 0, rt: null, mips: [], q: null, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1),
-  bloom: .24, thr: 2.0, knee: .7, exposure: 1.16, contrast: 1.07, sat: 1.07, vig: .28,
-  lift: [-.006, .0, .012], gain: [1.035, 1.0, .965]};
+  bloom: .24, thr: 3.0, knee: .8, exposure: 1.16, contrast: 1.05, sat: 1.03, vig: .22, cap: 1.5, luz: 100, ref: 50,
+  lift: [.0, .001, .004], gain: [1.02, 1.0, .98]};
+// Luz: claridade geral da cena. Reflexos: quanto o brilho forte (cromado, pratos, verniz) pode subir antes de ser segurado
+function setLuz(k, v, keep) {
+  POST[k] = clamp(+v || 0, k === 'luz' ? 50 : 0, k === 'luz' ? 150 : 100);
+  const r = POST.ref / 100;
+  POST.exposure = 1.16 * POST.luz / 100; POST.bloom = .2 * r; POST.cap = 1.05 + .9 * r;
+  renderer.toneMappingExposure = POST.exposure * (.92 + .08 * r);
+  if (keep) try { localStorage.setItem('bs-b3-' + k, POST[k]); } catch (e) {}
+  const el = document.getElementById(k === 'luz' ? 'b3Luz' : 'b3Ref'); if (el) { el.value = POST[k]; el.setAttribute('aria-valuetext', POST[k] + '%'); }
+  if (typeof poke === 'function') poke();
+}
 try { if (localStorage.getItem('bs-b3-fx') === '0') POST.on = false; } catch (e) {}
 const PQ_V = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 const PQ = {
@@ -123,9 +135,9 @@ const PQ = {
         c += (texture2D(t, vUv + d * 3.2307692).rgb + texture2D(t, vUv - d * 3.2307692).rgb) * .0702703;
         gl_FragColor = vec4(c, 1.); }`}),
   final: new THREE.ShaderMaterial({uniforms: {t: {value: null}, b0: {value: null}, b1: {value: null}, b2: {value: null}, b3: {value: null}, bloom: {value: .4}, exposure: {value: 1},
-      contrast: {value: 1}, sat: {value: 1}, vig: {value: .25}, lift: {value: new THREE.Vector3()}, gain: {value: new THREE.Vector3(1, 1, 1)}, asp: {value: 1}},
+      contrast: {value: 1}, sat: {value: 1}, cap: {value: 1.5}, vig: {value: .25}, lift: {value: new THREE.Vector3()}, gain: {value: new THREE.Vector3(1, 1, 1)}, asp: {value: 1}},
     vertexShader: PQ_V, depthTest: false, depthWrite: false,
-    fragmentShader: `uniform sampler2D t, b0, b1, b2, b3; uniform float bloom, exposure, contrast, sat, vig, asp; uniform vec3 lift, gain; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D t, b0, b1, b2, b3; uniform float bloom, exposure, contrast, sat, vig, asp, cap; uniform vec3 lift, gain; varying vec2 vUv;
       vec3 RRTAndODTFit(vec3 v){ vec3 a = v * (v + .0245786) - .000090537; vec3 b = v * (.983729 * v + .4329510) + .238081; return a / b; }
       vec3 aces(vec3 c){ const mat3 I = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));
         const mat3 O = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));
@@ -135,10 +147,12 @@ const PQ = {
         vec4 s = texture2D(t, vUv); vec3 c = s.rgb;
         vec3 bl = texture2D(b0, vUv).rgb * .5 + texture2D(b1, vUv).rgb * .7 + texture2D(b2, vUv).rgb * .9 + texture2D(b3, vUv).rgb;
         c += bl * bloom;
+        // segura o brilho: acima do joelho a luz se aproxima do teto sem estourar, e o tom da cor é mantido
+        float pk = max(c.r, max(c.g, c.b)), kn = .55; if (pk > kn) { float x = pk - kn, m = kn + x / (1. + x / (cap - kn)); c = mix(c * m / pk, vec3(m), .25 * smoothstep(1.5, 8., pk)); }
         c = aces(c);
         // gradação: lift/gain por canal (sombras frias, luzes quentes), contraste em volta do cinza médio e saturação
         c = c * gain + lift * (1. - c);
-        c = (c - .5) * contrast + .5;
+        c = .18 * pow(max(c, 0.) / .18, vec3(contrast));   // em volta do cinza médio, sem afundar as sombras
         float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, sat);
         vec2 q = (vUv - .5) * vec2(asp, 1.); c *= 1. - vig * smoothstep(.35, 1.15, length(q) * 1.15);
         c = toSRGB(clamp(c, 0., 1.));
@@ -176,7 +190,7 @@ function postRender(cam, x, y, w, h) {
   });
   const U = PQ.final.uniforms;
   U.t.value = POST.rt.texture; [0, 1, 2, 3].forEach(i => { U['b' + i].value = POST.mips[i][0].texture; });
-  U.bloom.value = POST.bloom; U.exposure.value = POST.exposure; U.contrast.value = POST.contrast; U.sat.value = POST.sat; U.vig.value = POST.vig;
+  U.bloom.value = POST.bloom; U.exposure.value = POST.exposure; U.contrast.value = POST.contrast; U.sat.value = POST.sat; U.vig.value = POST.vig; U.cap.value = POST.cap;
   U.lift.value.set(...POST.lift); U.gain.value.set(...POST.gain); U.asp.value = w / h;
   renderer.setRenderTarget(null);
   renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h); renderer.setScissorTest(true);
@@ -260,7 +274,7 @@ const CHROME_ENV = (() => {
 })();
 
 /* ---------- luzes ---------- */
-const hemi = new THREE.HemisphereLight(C(0xe0f2fe), C(0x1c1917), .3);
+const hemi = new THREE.HemisphereLight(C(0xf2f4f8), C(0x4a4038), .62);
 const key = new THREE.DirectionalLight(C(0xfff5e6), 1.8);
 key.castShadow = true;
 key.shadow.mapSize.set(2048, 2048);
@@ -269,17 +283,17 @@ key.shadow.bias = -.0004;
 key.shadow.normalBias = .015;
 key.shadow.camera.updateProjectionMatrix();
 key.target.position.set(0, .6, 0);
-const rim = new THREE.SpotLight(C(0xfbbf24), 1.6, 15, Math.PI / 4, .45);
+const rim = new THREE.SpotLight(C(0xffd9a8), .8, 15, Math.PI / 4, .45);
 rim.position.set(-1.4, 4.4, -4.2);
 rim.target.position.set(0, .8, 0);
-const fill = new THREE.DirectionalLight(C(0x93c5fd), .55);
+const fill = new THREE.DirectionalLight(C(0xdce8fb), .6);
 fill.position.set(-4.2, 2.8, 2.6);
 scene.add(hemi, key, key.target, rim, rim.target, fill);
 let lightK = 1, lightA = 35;
 function placeKey() {
   const a = rad(lightA);
   key.position.set(Math.sin(a) * 4, 5.2, Math.cos(a) * 4);
-  key.intensity = 1.8 * lightK; hemi.intensity = .3 * lightK; rim.intensity = 1.6 * lightK; fill.intensity = .55 * lightK;
+  key.intensity = 1.45 * lightK; hemi.intensity = .62 * lightK; rim.intensity = .8 * lightK; fill.intensity = .6 * lightK;
   poke();
 }
 placeKey();
@@ -603,9 +617,39 @@ vec3 msBump(vec3 sp, vec3 sn, float h, float fd){
 `;
 function microSurf(mat, kind) {
   mat.onBeforeCompile = sh => {
-    sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOP = position;');
+    sh.vertexShader = 'varying vec3 vOP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vOP = position' + (kind === 'shoe' || kind === 'shirt' ? ' * .01' : '') + ';');   // o personagem está em centímetros
     let body;
-    if (kind === 'cloth') body = `
+    // camiseta: malha lisa com dobras macias; franze mais na cintura e nas axilas
+    if (kind === 'shirt') body = `
+  {
+    float px = length(fwidth(vOP)), ax = abs(vOP.x);
+    float w1 = msF(vOP * vec3(9.0, 22.0, 9.0) + vec3(0.0, msN(vOP * 5.0) * 1.6, 0.0)), w2 = msF(vec3(vOP.x * 20.0 + vOP.y * 9.0, vOP.y * 11.0, vOP.z * 16.0) + 4.0);
+    float k = .55 + .9 * smoothstep(1.16, .95, vOP.y) + .7 * smoothstep(.1, .19, ax) * smoothstep(1.2, 1.36, vOP.y);
+    float h = ((w1 - .5) * .0062 + (w2 - .5) * .003) * k;
+    float fine = clamp(1.0 - (px - .0005) / .001, 0.0, 1.0);
+    h += fine * (sin(vOP.y * 2600.0) * sin((vOP.x + vOP.z) * 2200.0)) * .00002;
+    normal = msBump(-vViewPosition, normal, h, faceDirection);
+    diffuseColor.rgb *= 1.0 + .22 * k * (w1 - .5) + .05 * (msN(vOP * 420.0) - .5);
+  }`;
+    // tênis: solado branco com friso, cabedal cinza de tecido, biqueira e cadarço
+    else if (kind === 'shoe') body = `
+  {
+    float px = length(fwidth(vOP)), aa = max(px, .0004), zz = vOP.z, xc = .140 + (zz + .113) * .108, dx = abs(abs(vOP.x) - xc);
+    float top = .027 + .007 * smoothstep(.08, .2, zz) + .004 * smoothstep(-.03, -.1, zz), up = smoothstep(top - aa, top + aa, vOP.y);
+    float line = smoothstep(.0012 + aa, .0012, abs(vOP.y - top + .009)), edge = smoothstep(.0014 + aa, .0014, abs(vOP.y - top));
+    float weave = sin(vOP.y * 1500.0 + zz * 700.0) * sin((vOP.x - zz) * 1500.0), fine = clamp(1.0 - (px - .0005) / .0012, 0.0, 1.0);
+    float cap = smoothstep(.145, .149, zz);
+    float on = smoothstep(.02 + aa, .02, dx) * smoothstep(.052, .056, vOP.y) * smoothstep(.028, .034, zz) * smoothstep(.128, .122, zz);
+    float lace = on * 0.0;
+    vec3 upc = mix(vec3(.105, .110, .122), vec3(.080, .083, .092), cap) * (1.0 + .22 * fine * weave * (1.0 - cap));
+    upc = mix(upc, vec3(.052, .054, .06), on * .45); upc = mix(upc, vec3(.62, .62, .60), lace);
+    vec3 so = mix(vec3(.70, .69, .65), vec3(.09, .095, .11), line * .85);
+    diffuseColor.rgb = mix(so, upc, up) * (1.0 - .45 * edge) * (.94 + .12 * msN(vOP * 90.0));
+    roughnessFactor = mix(.55, .9, up);
+    float h = (1.0 - up) * .0012 + lace * .0016 + fine * up * weave * .00004 + (msF(vOP * 34.0) - .5) * .0016 * up;
+    normal = msBump(-vViewPosition, normal, h, faceDirection);
+  }`;
+    else if (kind === 'cloth') body = `
   {
     float px = length(fwidth(vOP));
     float jean = ${mat.vertexColors ? 'step(1.7, vColor.b / max(vColor.r, .001))' : '0.0'};
@@ -1183,6 +1227,47 @@ function springCoil(a, b, r, turns, parent, mat) {
 // travessa, mancais redondos azuis no alto, eixo cromado, came preto no meio com a biela preta (acionamento direto)
 // até a ponta da plataforma e a mola preta pendurada por fora da coluna da direita, com o regulador preto embaixo.
 // O: calcanhar (no chão), yaw: giro do pedal; ax: altura do eixo; pz: distância do calcanhar até as colunas
+// alumínio escovado: riscos finos ao longo da peça, no brilho e no relevo
+let BRUSH = null;
+function brushed() {
+  if (BRUSH) return BRUSH;
+  const W = 256, [c, g] = cnv(W, W), im = g.createImageData(W, W); let sd = 11; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let x = 0; x < W; x++) { let v = 150 + 70 * (rr() - .5); for (let y = 0; y < W; y++) { if (rr() < .02) v = 150 + 70 * (rr() - .5); const o = (y * W + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = v + 14 * (rr() - .5); im.data[o + 3] = 255; } }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(24, 6); t.anisotropy = 4;
+  const alu = new THREE.MeshStandardMaterial({color: C(0x868c95), metalness: .95, roughness: .95, roughnessMap: t, bumpMap: t, bumpScale: .00025, envMap: CHROME_ENV, envMapIntensity: .85});
+  return BRUSH = {alu, rub: new THREE.MeshStandardMaterial({color: C(0x17181a), roughness: .82, metalness: .05}), bolt: M.chrome};
+}
+// sapata nova (z: do calcanhar à ponta, y: para cima): prancha usinada com cantos arredondados e chanfro, rasgos vazados sobre
+// borracha preta, pinos de aderência, nervuras laterais, dobradiça com parafusos e batente na ponta
+function footboard(g, L, w) {
+  const B = brushed(), S1 = Math.max(3, Q.s >> 1), sh = new THREE.Shape(), w0 = w * .84, w1 = w * .6;
+  sh.moveTo(-w0 + .005, .008); sh.quadraticCurveTo(-w0, .008, -w0, .013); sh.bezierCurveTo(-w * .98, L * .3, -w * 1.02, L * .55, -w * .98, L * .74);
+  sh.bezierCurveTo(-w * .95, L * .88, -w1, L, 0, L); sh.bezierCurveTo(w1, L, w * .95, L * .88, w * .98, L * .74);
+  sh.bezierCurveTo(w * 1.02, L * .55, w * .98, L * .3, w0, .013); sh.quadraticCurveTo(w0, .008, w0 - .005, .008); sh.closePath();
+  const slot = (x, z, l, r) => { const h = new THREE.Path(); h.absarc(x, z, r, Math.PI, 0, false); h.absarc(x, z + l, r, 0, Math.PI, false); h.closePath(); sh.holes.push(h); };
+  const zs = [.27, .45, .63], sl = L * .1;
+  zs.forEach((t, i) => { slot(0, L * t, sl, .0045); [-1, 1].forEach(k => slot(k * w * .5, L * (t + .045), sl * .8, .0036)); });
+  const flat = (shape, d, y, mat, bv) => { const m = mesh(new THREE.ExtrudeGeometry(shape, {depth: d, bevelEnabled: !!bv, bevelThickness: bv, bevelSize: bv, bevelOffset: -bv, bevelSegments: 2, curveSegments: S1 + 3}), mat, g); m.rotation.x = Math.PI / 2; m.position.y = y; return m; };
+  flat(sh, .0045, .0085, B.alu, .0012);
+  const un = new THREE.Shape(sh.getPoints(8).map(p => V2(p.x * .9, L * .05 + p.y * .9))); flat(un, .003, .0045, B.rub, 0);
+  // pinos de aderência entre os rasgos
+  const pg = new THREE.CylinderGeometry(.0019, .0023, .0022, 8);
+  [.2, .4, .58, .78, .86].forEach((t, i) => (i > 3 ? [-.3, .3] : [-.72, -.25, .25, .72]).forEach(x => mesh(pg, B.rub, g, false).position.set(x * w, .0103, L * t)));
+  // batente da ponta e dobradiça: três gomos, pino e parafusos
+  const st = mesh(new THREE.CylinderGeometry(.0035, .0035, w * .8, 10), B.rub, g); st.rotation.z = Math.PI / 2; st.position.set(0, .0115, L * .945);
+  [[-.56, .5, B.alu], [0, .56, B.bolt], [.56, .5, B.alu]].forEach(([x, l, m]) => { const h = mesh(new THREE.CylinderGeometry(.0058, .0058, w * l, Q.s * 2), m, g); h.rotation.z = Math.PI / 2; h.position.set(x * w, .003, 0); });
+  [-1, 1].forEach(k => { const e = mesh(new THREE.CylinderGeometry(.0036, .0036, .003, 6), B.bolt, g, false); e.rotation.z = Math.PI / 2; e.position.set(k * (w * .82 + .001), .003, 0); });
+  [-.5, .5].forEach(x => { const b = mesh(new THREE.CylinderGeometry(.0034, .0038, .002, 12), B.bolt, g, false); b.position.set(x * w, .0102, L * .075); });
+}
+// chapa do calcanhar, fixa: tampa arredondada com três frisos de borracha e parafusos
+function heelPlate(g, w) {
+  const B = brushed(), W = w * .84, z0 = -.05, z1 = -.007, r = .009, sh = new THREE.Shape();
+  sh.moveTo(-W, z1); sh.lineTo(-W, z0 + r); sh.quadraticCurveTo(-W, z0, -W + r, z0); sh.lineTo(W - r, z0); sh.quadraticCurveTo(W, z0, W, z0 + r); sh.lineTo(W, z1); sh.closePath();
+  const m = mesh(new THREE.ExtrudeGeometry(sh, {depth: .0035, bevelEnabled: true, bevelThickness: .001, bevelSize: .001, bevelOffset: -.001, bevelSegments: 2, curveSegments: 5}), B.alu, g); m.rotation.x = Math.PI / 2; m.position.y = .0065;
+  [-.038, -.029, -.02].forEach(z => mesh(new THREE.BoxGeometry(W * 1.2, .0016, .0034), B.rub, g, false).position.set(0, .0076, z));
+  [-1, 1].forEach(k => mesh(new THREE.CylinderGeometry(.0032, .0036, .002, 12), B.bolt, g, false).position.set(k * W * .8, .0078, -.029));
+}
 function pedFrame(parent, O, yaw, o) {
   o = o || {};
   const g = new THREE.Group(); g.position.set(O.x, 0, O.z); g.rotation.y = yaw; parent.add(g);
@@ -1527,7 +1612,7 @@ const SLY = HY, SLO = PED.h.o.clone().addScaledVector(LSIDE, -PGAP);
 function pedFootPose(o, yaw, a, gam) {
   const d = x => boardDir(x).applyAxisAngle(Y_, yaw), u = x => boardUp(x).applyAxisAngle(Y_, yaw), s = d(a + gam), n = u(a + gam);
   const B = o.clone().addScaledVector(d(a), .165).addScaledVector(u(a), .009);
-  return {A: B.addScaledVector(s, -.14).addScaledVector(n, .082), f: s, u: n};
+  return {A: B.addScaledVector(s, -.14).addScaledVector(n, .082), f: s, u: n, t: d(a), tu: u(a)};
 }
 const cbFootPose = (a, gam) => pedFootPose(CBO, CBY, a, gam);
 // pé direito no bumbo: calcanhar levantado (heel-up, a bola do pé na plataforma e a perna dá o peso) ou apoiado
@@ -1544,16 +1629,16 @@ function footPose(side, a, gam, onFloor, up, hd, bo) {
     if (hd > 0) {   // calcanhar apoiado: o pé deita na plataforma, com o calcanhar no pivô
       const sd = boardDir(a - .02), nd = boardUp(a - .02);
       const Ad = o.clone().addScaledVector(boardDir(a), .012).addScaledVector(boardUp(a), .009).addScaledVector(sd, .05).addScaledVector(nd, .082);
-      return {A: A.lerp(Ad, hd), f: s.lerp(sd, hd).normalize(), u: n.lerp(nd, hd).normalize()};
+      return {A: A.lerp(Ad, hd), f: s.lerp(sd, hd).normalize(), u: n.lerp(nd, hd).normalize(), t: boardDir(a), tu: boardUp(a)};
     }
   }
   else if (!onFloor && gam > 0) {   // calcanhar levantado: a ponta do pé apoiada na plataforma do chimbal, como o pé do bumbo
     const B = o.clone().addScaledVector(hatDir(a), .165).addScaledVector(hatUp(a), .009 + (up || 0)); A = B.addScaledVector(s, -.14).addScaledVector(n, .082);
   } else {
     const s0 = hatDir(a), n0 = hatUp(a), Hh = o.clone().addScaledVector(s0, .012).addScaledVector(n0, .009);
-    return {A: Hh.addScaledVector(s0, .05).addScaledVector(n0, .082), f: s0, u: n0};
+    return {A: Hh.addScaledVector(s0, .05).addScaledVector(n0, .082), f: s0, u: n0, t: s0.clone(), tu: n0.clone()};
   }
-  return {A, f: s, u: n};
+  return {A, f: s, u: n, t: bd(a), tu: bu(a)};
 }
 function solvePose(st) {
   const qc = qAx(Y_, st.yaw).multiply(qAx(X_, BD.lean + st.pitch));
@@ -1575,20 +1660,20 @@ function solvePose(st) {
   const lw = st.lw || [1, 0, 0];
   if (lw[0] < .999) {
     const P = [feet[0], cbFootPose(st.ac == null ? -.12 : st.ac, .31), pedFootPose(SLO, SLY, st.as == null ? -.16 : st.as, .38 + .2 * (st.asl || 0))];
-    const A = V(0, 0, 0), f = V(0, 0, 0), u = V(0, 0, 0);
-    P.forEach((q, i) => { if (lw[i] > 0) { A.addScaledVector(q.A, lw[i]); f.addScaledVector(q.f, lw[i]); u.addScaledVector(q.u, lw[i]); } });
+    const A = V(0, 0, 0), f = V(0, 0, 0), u = V(0, 0, 0), t = V(0, 0, 0), tu = V(0, 0, 0);
+    P.forEach((q, i) => { if (lw[i] > 0) { A.addScaledVector(q.A, lw[i]); f.addScaledVector(q.f, lw[i]); u.addScaledVector(q.u, lw[i]); t.addScaledVector(q.t, lw[i]); tu.addScaledVector(q.tu, lw[i]); } });
     A.y += .1 * (1 - Math.max(...lw)) * (lw[0] > .02 && lw[0] < .98 || lw[1] > .02 && lw[1] < .98 ? 1 : 0);
-    feet[0] = {A, f: f.normalize(), u: u.normalize()};
+    feet[0] = {A, f: f.normalize(), u: u.normalize(), t: t.normalize(), tu: tu.normalize()};
   }
   if (st.ksw) { const F = feet[1], B = F.A.clone().addScaledVector(F.f, .14).addScaledVector(F.u, -.082), q = qAx(Y_, st.ksw);
-    F.A = B.clone().add(F.A.clone().sub(B).applyQuaternion(q)); F.f = F.f.clone().applyQuaternion(q); F.u = F.u.clone().applyQuaternion(q); }
+    F.A = B.clone().add(F.A.clone().sub(B).applyQuaternion(q)); F.f = F.f.clone().applyQuaternion(q); F.u = F.u.clone().applyQuaternion(q); F.t = F.t.clone().applyQuaternion(q); F.tu = F.tu.clone().applyQuaternion(q); }
   const legs = [0, 1].map(s => {
     const F = feet[s], hip = HIPS[s], K = ik(hip, F.A, BD.Lt, BD.Lc, s ? V(-.2, .45, 1) : V(.1, 1, .4)), b = 9 + s * 3;
     const kn = new THREE.Vector3().crossVectors(K.clone().sub(hip), F.A.clone().sub(K)).normalize();
     Mx[b] = frameM(hip, K.clone().sub(hip), Z_.clone().addScaledVector(kn, 0));
     Mx[b + 1] = frameM(K, F.A.clone().sub(K), F.f);
     Mx[b + 2] = new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(F.u, F.f), F.u, F.f).setPosition(F.A);
-    return {hip, K, A: F.A, f: F.f, u: F.u};
+    return {hip, K, A: F.A, f: F.f, u: F.u, t: F.t, tu: F.tu};
   });
   return {Mx, arms, legs, qc, tp};
 }
@@ -1823,10 +1908,19 @@ function kitAttach() {
     // mesma luz da ferragem do app: o reflexo do estúdio, sem estourar o brilho nos pedais
     const L = {chrome: ['chrome', .9], chrome_fosco: ['chrome', .85], aco: ['chrome', .8]}[m.name];
     if (L) { m.color.copy(M[L[0]].color); m.roughness = M[L[0]].roughness; m.roughnessMap = M[L[0]].roughnessMap; m.envMap = CHROME_ENV; m.envMapIntensity = L[1]; }
-    if (m.name === 'aluminio') { m.color.setRGB(.36, .37, .39); m.metalness = .85; m.roughness = .42; }
+    if (m.name === 'aluminio') { m.color.setRGB(.2, .205, .215); m.metalness = .88; m.roughness = .4; m.envMap = CHROME_ENV; m.envMapIntensity = .8; }
     if (m.name === 'madeira' || m.name === 'aro_bumbo') m.envMapIntensity = .75;
     if (m.map) m.map.anisotropy = 4;
-    if (m.name === 'prato') { m.emissive.setRGB(1, 1, 1); m.emissiveMap = m.map; m.emissiveIntensity = .09; m.envMapIntensity = 1.2; }   // como o bronze do app, visto por baixo
+    if (m.name === 'prato') { m.emissive.setRGB(1, 1, 1); m.emissiveMap = m.map; m.emissiveIntensity = .06; m.envMapIntensity = .8; m.roughness = Math.max(m.roughness, .42); m.color.setRGB(.62, .6, .56); }   // como o bronze do app, visto por baixo
+  });
+  // sapatas do modelo trocadas pelas usinadas; a chapa do calcanhar fica na parte parada, com o mesmo giro lateral
+  const E3 = new THREE.Euler(0, 0, 0, 'YXZ');
+  Object.entries({pedal_sapata: [.25, .046], pedal_sapata_2: [.24, .044], 'estante-chimbal_sapata': [.28, .047], 'cowbell-pe_sapata': [.24, .042]}).forEach(([k, [L, w]]) => {
+    let n = null; rt.traverse(o => { if (o.name === k) n = o; });
+    if (!n) return;
+    const g = new THREE.Group(); g.name = k; g.position.copy(n.position); g.quaternion.copy(n.quaternion); footboard(g, L, w); mergeStatic(g);
+    const h = new THREE.Group(); h.name = k + '_calcanhar'; h.position.copy(n.position); h.rotation.y = E3.setFromQuaternion(n.quaternion).y; heelPlate(h, w);
+    n.parent.add(g, h); n.parent.remove(n);
   });
   // peças que giram: o nó entra no grupo animado, com o eixo no mesmo lugar
   const piv = {pedal_sapata: RIG.kb, pedal_sapata_2: RIG.slb, pedal_batedor_1: RIG.beater, pedal_batedor_2: RIG.beater2, 'estante-chimbal_sapata': RIG.hb,
@@ -1873,6 +1967,13 @@ function realLoad() {
   const both = (ok, no) => ld('leandro.glb', ok, () => ld('baterista.glb', ok, no));
   realLib().then(() => both(gl => {
     REAL.loading = false; REAL.scene = gl.scene;
+    // camiseta e tênis: tecido, solado e cadarço desenhados no shader, no lugar da textura esticada e manchada do personagem
+    gl.scene.traverse(o => {
+      if (!o.isMesh || !/^Leandro_/.test(o.name) || o.material.userData.ms) return;
+      const m = o.material, k = {camiseta: 'shirt', tenis: 'shoe'}[m.name];
+      if (!k) return;
+      m.userData.ms = m.userData.tom = 1; m.map = m.normalMap = null; m.color.copy(k === 'shirt' ? C(0x1b2338) : new THREE.Color(1, 1, 1)); microSurf(m, k);
+    });
     // luz do estúdio: pele um pouco mais fechada (não estoura no refletor) e tecido mais claro (não vira preto)
     const TOM = {rosto: .6, pele: .6, olho: .7, camiseta: 2.1, jeans: 2.6, tenis: 1.3, cabelo: .95};
     gl.scene.traverse(o => {
@@ -1925,6 +2026,16 @@ function realAttach() {
   })));
   // pegada: a baqueta passa entre o polegar e o indicador (fulcro entre o polegar e a falange do meio do indicador)
   // e atravessa a palma na diagonal, uns 45° em relação aos dedos, saindo embaixo, na base do mindinho
+  // pés: direção do pé no repouso, do tornozelo até a junta dos dedos, e a altura dessa junta acima da sola do tênis
+  const foot = {}, sh = []; root.traverse(o => { if (o.isMesh && /tenis|shoe/i.test(o.name)) sh.push(o); });
+  ['Left', 'Right'].forEach(sd => {
+    const a = B[sd + 'Foot'], t = B[sd + 'ToeBase']; if (!a || !t) return;
+    const P0 = wp(a), T0 = wp(t), up0 = V(0, 1, 0).applyQuaternion(gq), f0 = T0.clone().sub(P0); f0.addScaledVector(up0, -f0.dot(up0)).normalize();
+    let h = .024; const v = V(0, 0, 0), k = root.getWorldScale(V(0, 0, 0)).x; let lo = 1e9;
+    sh.forEach(o => { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).sub(T0); const y = v.dot(up0); if (y < lo && v.addScaledVector(up0, -y).length() < .035) lo = y; } });
+    if (lo < 0 && lo > -.08) h = -lo;
+    foot[sd] = {f0, u0: up0, d: T0.sub(P0), h, qa: a.getWorldQuaternion(new THREE.Quaternion()), qt: t.getWorldQuaternion(new THREE.Quaternion())};
+  });
   const grip = {};
   ['Left', 'Right'].forEach(sd => {
     const h = B[sd + 'Hand'], i2 = B[sd + 'HandIndex2'], t3 = B[sd + 'HandThumb3'] || B[sd + 'HandThumb2'], m1 = B[sd + 'HandMiddle1'], t1 = B[sd + 'HandThumb1'];
@@ -1939,7 +2050,7 @@ function realAttach() {
   const thumb = {};
   fing.forEach(f => f.b.quaternion.copy(f.q).multiply(new THREE.Quaternion().setFromAxisAngle(f.ax, f.a)));
   ['Left', 'Right'].forEach(sd => { const L = [1, 2, 3].map(j => B[sd + 'HandThumb' + j]); if (L.every(Boolean) && B[sd + 'HandThumb4']) thumb[sd] = {L: L.map(b => ({b, q: b.quaternion.clone()})), tip: B[sd + 'HandThumb4']}; });
-  REAL.root = root; REAL.B = B; REAL.bind = bind; REAL.fing = fing; REAL.grip = grip; REAL.thumb = thumb;
+  REAL.root = root; REAL.B = B; REAL.bind = bind; REAL.fing = fing; REAL.grip = grip; REAL.foot = foot; REAL.thumb = thumb;
   fing.forEach(f => f.b.quaternion.copy(f.q).multiply(new THREE.Quaternion().setFromAxisAngle(f.ax, f.a)));
   realShow();
   if (typeof LIVE === 'undefined' || !LIVE.playing) poseRig(restSt());
@@ -2022,12 +2133,24 @@ function realPose(P) {
     }
   });
   P.legs.forEach((l, s) => {
-    const sd = s ? 'Right' : 'Left', H = W(l.hip), K = W(l.K), A = W(l.A), dt = K.clone().sub(H).normalize(), dc = A.clone().sub(K).normalize();
+    const sd = s ? 'Right' : 'Left', H = W(l.hip), K = W(l.K), f = D(l.f), u = D(l.u), t = D(l.t), tu = D(l.tu), F = REAL.foot[sd];
+    let A = W(l.A), R = null, Rt = null;
+    if (F) {
+      // a bola do pé apoia na sapata e os dedos dobram, deitados nela; o tornozelo sai daí (a sola não atravessa o pedal)
+      const inv = frameQ(F.f0, F.u0).invert(); R = frameQ(f, u).multiply(inv); Rt = frameQ(t, tu).multiply(inv);
+      const C = W(l.A.clone().addScaledVector(l.f, .14).addScaledVector(l.u, -.082));
+      A = C.addScaledVector(tu, F.h + .002).sub(F.d.clone().applyQuaternion(R));
+    }
+    const dt = K.clone().sub(H).normalize(), dc = A.clone().sub(K).normalize();
     set(sd + 'UpLeg', dt, dc.clone().negate(), H);
     set(sd + 'Leg', dc, dt, K);
-    const f = D(l.f), u = D(l.u);
-    set(sd + 'Foot', f.clone().multiplyScalar(.82).addScaledVector(u, -.57).normalize(), u.clone().multiplyScalar(.82).addScaledVector(f, .57).normalize(), A);
-    set(sd + 'ToeBase', f, u);
+    if (!F) { set(sd + 'Foot', f.clone().multiplyScalar(.82).addScaledVector(u, -.57).normalize(), u.clone().multiplyScalar(.82).addScaledVector(f, .57).normalize(), A); set(sd + 'ToeBase', f, u); return; }
+    [['Foot', R.multiply(F.qa), A], ['ToeBase', Rt.multiply(F.qt), null]].forEach(([k, q, pos]) => {
+      const b = B[sd + k]; b.parent.updateWorldMatrix(true, false);
+      b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));
+      if (pos) b.position.copy(b.parent.worldToLocal(pos.clone()));
+      b.updateWorldMatrix(false, true);
+    });
   });
 }
 function poseRig(st) {
@@ -2960,6 +3083,12 @@ function animate(dt) {
   E('b3Pip').onclick = () => setPip(!PIP.on);
   E('b3Fx').onclick = () => setFx(!POST.on);
   setFx(POST.on);
+  [['b3Luz', 'luz', 100], ['b3Ref', 'ref', 50]].forEach(([id, k, d]) => {
+    let v = d; try { const q = localStorage.getItem('bs-b3-' + k); if (q != null && isFinite(q)) v = +q; } catch (e) {}
+    setLuz(k, v);
+    E(id).oninput = e => setLuz(k, e.target.value, true);
+    E(id).ondblclick = () => setLuz(k, d, true);
+  });
   setPip(PIP.on);
   E('b3Full').onclick = () => { const on = panel.classList.toggle('full'); E('b3Full').setAttribute('aria-pressed', on); size(); };
   E('b3Close').onclick = () => hide();
